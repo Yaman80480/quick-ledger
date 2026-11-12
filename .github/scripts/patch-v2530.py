@@ -35,7 +35,7 @@ replace_one(main,
 '    if(!state.cloud.membership?.shop_id)return {total:dirty.size,types:dirty.size?{ledgerTransactions:dirty.size}:{},dirtyTransactions:dirty.size};',
 '    if(!state.cloud.membership?.shop_id)return {total:dirty.size,types:dirty.size?{ledgerTransactions:dirty.size}:{},dirtyTransactions:dirty.size,indexVerified:false};')
 replace_one(main,
-'      return {total,types,dirtyTransactions:dirty.size};\n    }catch{return {total:dirty.size,types:{ledgerTransactions:dirty.size},dirtyTransactions:dirty.size};}',
+'      return {total,types,dirtyTransactions:dirty.size};\n    }catch(error){return {total:dirty.size,types:{ledgerTransactions:dirty.size},dirtyTransactions:dirty.size};}',
 '      return {total,types,dirtyTransactions:dirty.size,indexVerified};\n    }catch{return {total:dirty.size,types:{ledgerTransactions:dirty.size},dirtyTransactions:dirty.size,indexVerified:false};}')
 old="""    const hasSession=Boolean(state.cloud.session?.access_token),hasWorkspace=Boolean(state.cloud.membership?.shop_id),pending=pendingCloudRowCount(),conflicts=syncConflicts.length+(activeSyncConflict?1:0),revoked=isSyncDeviceRevoked(),lastMs=new Date(state.cloud.lastSyncAt||0).getTime(),ageHours=lastMs?Math.max(0,(Date.now()-lastMs)/3600000):null,lastMessage=String(state.cloud.lastMessage||''),error=/sync issue|failed|blocked/i.test(lastMessage),online=navigator.onLine!==false;
     let status='local',label='Local Only';
@@ -48,11 +48,11 @@ new="""    const breakdown=pendingCloudBreakdown();
     return{hasSession,hasWorkspace,pending,indexVerified,breakdown,conflicts,revoked,lastMs,ageHours,lastMessage,error,online,status,label};"""
 replace_one(main,old,new)
 replace_one(main,
-"      topSync.textContent=syncBusy?'Syncing…':h.status==='healthy'?'Synced':h.status==='warning'?(h.online?`${h.pending||''} Pending`.trim():'Offline'):h.status==='error'?(h.conflicts?'Conflict':'Sync Error'):'Local';",
+"      topSync.textContent=h.status==='healthy'?'Synced':h.status==='warning'?(h.online?`${h.pending||''} Pending`.trim():'Offline'):h.status==='error'?(h.conflicts?'Conflict':'Sync Error'):'Local';",
 "      topSync.textContent=syncBusy?'Syncing…':h.status==='healthy'?'Synced':h.status==='warning'?(!h.online?'Offline':!h.indexVerified?'Verify Cloud':h.pending?`${h.pending} Pending`:'Sync Stale'):h.status==='error'?(h.conflicts?'Conflict':'Sync Error'):'Local';")
 replace_one(main,
-"      details.textContent=breakdown.total?`Pending by type: ${groups.map(type=>`${type}: ${breakdown.types[type]}`).join(' • ')}. Unsynced ledger edits: ${breakdown.dirtyTransactions}. Run Sync Now; if still pending, review Last Sync detail and Data Health. Never clear app data to fix this.`:'No pending cloud rows currently detected on this device.';",
-"      details.textContent=!breakdown.indexVerified?`Cloud index needs verification. ${breakdown.total} locally estimated row(s) are NOT confirmed failed uploads. ${breakdown.dirtyTransactions} dirty ledger edit(s). Tap Verify Cloud Index first, then Sync Now if necessary. Keep backups.`:breakdown.total?`Cloud index comparison: ${breakdown.total} row(s) need upload/verification (${groups.map(type=>`${type}: ${breakdown.types[type]}`).join(' • ')}). Dirty ledger edits: ${breakdown.dirtyTransactions}. Last sync: ${state.cloud.lastMessage||'not available'}. Do not clear local data.`:`Cloud index matches this device. Last verification: ${h.lastMs?new Date(h.lastMs).toLocaleString():'Not yet'}. No pending local rows detected.`;")
+"      const b=pendingCloudBreakdown(),groups=Object.keys(b.types).sort((x,y)=>b.types[y]-b.types[x]);\n      details.textContent=b.total?'Pending by type: '+groups.map(type=>type+': '+b.types[type]).join(' • ')+'. Unsynced ledger edits: '+b.dirtyTransactions+'. Run Sync Now then verify last sync. Do not clear local data.':'No pending rows currently detected.';",
+"      const breakdown=pendingCloudBreakdown(),groups=Object.keys(breakdown.types).sort((x,y)=>breakdown.types[y]-breakdown.types[x]);\n      details.textContent=!breakdown.indexVerified?`Cloud index needs verification. ${breakdown.total} locally estimated row(s) are NOT confirmed failed uploads. ${breakdown.dirtyTransactions} dirty ledger edit(s). Tap Verify Cloud Index first, then Sync Now if necessary. Keep backups.`:breakdown.total?`Cloud index comparison: ${breakdown.total} row(s) need upload/verification (${groups.map(type=>`${type}: ${breakdown.types[type]}`).join(' • ')}). Dirty ledger edits: ${breakdown.dirtyTransactions}. Last sync: ${state.cloud.lastMessage||'not available'}. Do not clear local data.`:`Cloud index matches this device. Last verification: ${h.lastMs?new Date(h.lastMs).toLocaleString():'Not yet'}. No pending local rows detected.`;")
 replace_one(main,
 "    if($('#syncHealthPending'))$('#syncHealthPending').textContent=String(h.pending);",
 "    if($('#syncHealthPending'))$('#syncHealthPending').textContent=h.indexVerified?String(h.pending):'Unverified';")
@@ -65,8 +65,8 @@ replace_one(main,
 "const rows=await pullCloudRowsFresh();const remote=await cloudSyncStatus();const expected=num(remote?.totalRows);if(expected&&(rows||[]).length!==expected)throw new Error(`Remote count mismatch ${rows.length}/${expected}; index not replaced`);cloudRecordIndex=new Map((rows||[]).map(row=>[`${row.record_type}\\u0000${row.record_id}`,row]));")
 # Patch dashboard warning count wording (there are two render paths: do not modify count calculations).
 replace_one(main,
-"if(show){const count=$('#dashPendingSyncCount');if(count)count.textContent=`${health.pending} cloud row(s) pending`;}",
-"if(show){const count=$('#dashPendingSyncCount');if(count)count.textContent=health.indexVerified?`${health.pending} row(s) need verification`:`${health.pending} unverified local row(s)`;}")
+"if(notice){const h=syncHealthSummary(),show=h.hasWorkspace&&h.pending>0;notice.classList.toggle('hidden',!show);const n=$('#dashPendingSyncCount');if(show&&n)n.textContent=h.pending+' cloud row(s) pending';}",
+"if(notice){const h=syncHealthSummary(),show=h.hasWorkspace&&h.pending>0;notice.classList.toggle('hidden',!show);const n=$('#dashPendingSyncCount');if(show&&n)n.textContent=h.indexVerified?`${h.pending} row(s) need verification`:`${h.pending} unverified local row(s)`;}")
 # Insert safe diagnostics action buttons and modal; no ledger mutation or automatic edit.
 html='app/src/main/assets/index.html'
 replace_one(html,
