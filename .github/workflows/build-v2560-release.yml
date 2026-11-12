@@ -155,6 +155,7 @@ jobs:
       - name: Apply v2.56.0 verified recovery drill and stale-device safeguards
         shell: bash
         run: |
+          printf '\n' >> .github/studio256/v2560.patch
           patch --batch --fuzz=0 -p1 -d project < .github/studio256/v2560.patch
           cd project
           npm run build:legacy
