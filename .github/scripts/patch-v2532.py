@@ -164,6 +164,6 @@ core.write_text(t.replace("var VERSION = '2.53.0';", "var VERSION = '2.53.2';", 
 # MainActivity handles the native displayed version via BuildConfig, but
 # any legacy literal display version is kept coherent too.
 activity=root/'app/src/main/java/com/yamangsm/qledger/app/MainActivity.java'
-if activity.exists():activity.write_text(activity.read_text().replace('2.53.0','2.53.2'))
+if activity.exists():activity.write_text(activity.read_text().replace('2.53.0','2.53.2').replace('2.53.1','2.53.2'))
 # main.legacy.js must be rebuilt from main.js; never do a blind string patch to the transpilation.
 print('Applied UI-only v2.53.2 patch: modal layer, actions, diagnostics, nav. Financial records untouched.')
