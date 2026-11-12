@@ -155,8 +155,16 @@ jobs:
       - name: Apply v2.56.0 verified recovery drill and stale-device safeguards
         shell: bash
         run: |
-          printf '\n' >> .github/studio256/v2560.patch
-          patch --batch --fuzz=0 -p1 -d project < .github/studio256/v2560.patch
+          # Keep README as documentation; avoid brittle text diff on earlier generated README.
+          awk '/^--- a\\/README\\.md$/{exit} {print}' .github/studio256/v2560.patch > /tmp/ql-v2560-code.patch
+          patch --batch --fuzz=0 -p1 -d project < /tmp/ql-v2560-code.patch
+          cat >> project/README.md <<'README256'
+
+          ## v2.56.0 Recovery Safety
+          Read-only Recovery Drill validates SHA-256, collection counts and duplicate IDs.
+          Restore preview validates modern checksums and IDs before allowing any write.
+          Device snapshots older than 24 hours are marked stale, never treated as matching records.
+          README256
           cd project
           npm run build:legacy
           node --check app/src/main/assets/main.js
