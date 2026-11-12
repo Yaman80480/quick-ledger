@@ -1,1 +1,1 @@
-# quick-ledger
+YAMAN Quick Ledger Android Project
