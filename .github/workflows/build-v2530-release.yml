@@ -1,0 +1,184 @@
+name: Build YAMAN Quick Ledger v2.53.0 Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip"
+      - ".github/workflows/build-v2530-release.yml"
+      - ".github/studio253/**"
+      - ".github/studio252/**"
+      - ".github/scripts/**"
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract uploaded Android Studio project
+        shell: bash
+        run: |
+          test -f YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip
+          mkdir -p project
+          python3 - <<'PY'
+          import pathlib, zipfile
+
+          source = pathlib.Path("YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip")
+          root = pathlib.Path("project").resolve()
+
+          with zipfile.ZipFile(source) as archive:
+              for info in archive.infolist():
+                  target = (root / info.filename).resolve()
+                  if not str(target).startswith(str(root)):
+                      raise SystemExit("Unsafe path in ZIP")
+              archive.extractall(root)
+
+          print("ZIP extracted successfully")
+          PY
+
+      - name: Apply v2.51.1 data-safe UI patch
+        shell: bash
+        run: |
+          python3 .github/scripts/patch-v2511.py project
+
+      - name: Apply Studio v2.52.0 full UI redesign
+        shell: bash
+        run: |
+          python3 .github/scripts/patch-v2520.py project
+
+      - name: Apply safe v2.53.0 sync and party UX changes
+        shell: bash
+        run: |
+          python3 .github/scripts/patch-v2530.py project
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("project/app/build.gradle.kts")
+          text=p.read_text()
+          assert "versionCode = 25300" in text and 'versionName = "2.53.0"' in text
+          p.write_text(text.replace("isMinifyEnabled = true","isMinifyEnabled = false"))
+          assert not Path("project/keystore.properties").exists()
+          print("Ready for non-debug unsigned release — no signing secrets in CI")
+          PY
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build web assets if needed
+        working-directory: project
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f package.json ]; then
+            npm install
+          fi
+
+          if [ -f package.json ]; then
+            npm run build --if-present
+          fi
+
+      - name: Verify Studio v2.53.0 UI, sync safety and regression tests
+        working-directory: project
+        shell: bash
+        run: |
+          node --check app/src/main/assets/main.js
+          node --check app/src/main/assets/main.legacy.js
+          node --check app/src/main/assets/studio-253.js
+          node tests/v2_53_0_ui_smoke.js
+          node tests/v2_53_0_party_action_ui.js
+          node tests/ledger_calculation_test.js
+          node tests/workflow_supplier_twoway_regression_test.js
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK manually
+        shell: bash
+        run: |
+          export ANDROID_SDK_ROOT="$HOME/android-sdk"
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
+
+          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+          cd "$ANDROID_SDK_ROOT/cmdline-tools"
+
+          curl -fsSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          unzip -q cmdline-tools.zip -d temp
+          mv temp/cmdline-tools latest
+          rm -rf temp cmdline-tools.zip
+
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> $GITHUB_PATH
+          echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> $GITHUB_PATH
+
+          # sdkmanager may exit successfully while `yes` reports a broken pipe.
+          # GitHub Actions enables pipefail by default, so disable it only
+          # for this interactive license-acceptance pipeline.
+          set +o pipefail
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_SDK_ROOT" --licenses
+          set -o pipefail
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble unsigned non-debug release APK
+        working-directory: project
+        shell: bash
+        run: |
+          export ANDROID_SDK_ROOT="$HOME/android-sdk"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleRelease --stacktrace
+
+      - name: Verify release identity and signing state
+        shell: bash
+        run: |
+          APK=project/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$APK"
+          "$HOME/android-sdk/build-tools/35.0.0/aapt" dump badging "$APK" | head -30
+          "$HOME/android-sdk/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "name='com.yamangsm.qledger.app' versionCode='25300' versionName='2.53.0'"
+          if "$HOME/android-sdk/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "application-debuggable"; then
+            echo "Error: release must not be debuggable"; exit 1;
+          fi
+          test -f "$HOME/android-sdk/build-tools/35.0.0/lib/apksigner.jar"
+          echo "Verified unsigned non-debug release and local-signing tool"
+
+      - name: Upload unsigned release APK for secure local signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: YAMAN-QuickLedger-v2.53.0-UNSIGNED-RELEASE
+          path: project/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Pack v2.53.0 Android Studio source
+        shell: bash
+        run: |
+          cd project
+          zip -qr ../YAMAN-QuickLedger-v2.53.0-ANDROID-SOURCE.zip . -x "node_modules/*" "app/build/*" ".gradle/*" "local.properties" "keystore.properties" "*.keystore" "*.jks"
+          test -s ../YAMAN-QuickLedger-v2.53.0-ANDROID-SOURCE.zip
+
+      - name: Upload v2.53.0 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: YAMAN-QuickLedger-v2.53.0-ANDROID-SOURCE
+          path: YAMAN-QuickLedger-v2.53.0-ANDROID-SOURCE.zip
+          if-no-files-found: error
+          retention-days: 14
