@@ -1,0 +1,25 @@
+const assert=require('assert');
+const fs=require('fs');const path=require('path');
+const assets=path.resolve('app/src/main/assets');
+const html=fs.readFileSync(path.join(assets,'index.html'),'utf8');
+const css=fs.readFileSync(path.join(assets,'studio-2531.css'),'utf8');
+const logic=fs.readFileSync(path.join(assets,'main.js'),'utf8');
+const java=fs.readFileSync('app/src/main/java/com/yamangsm/qledger/app/MainActivity.java','utf8');
+const gradle=fs.readFileSync('app/build.gradle.kts','utf8');
+assert(html.includes('studio-2531.css?v=2.53.1'));
+assert(html.includes('STUDIO v2.53.1'));
+assert(html.includes('<details class="ql-ledger-secondary-actions">'));
+const ids=['ledgerPurchaseBtn','ledgerPayBtn','ledgerReturnBtn','ledgerReceiveBtn','ledgerAdjustBtn','supplierDownloadPdfBtn','supplierSharePdfBtn','supplierWhatsAppPdfBtn','ledgerEditBtn'];
+for(const id of ids){assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,'handler target '+id);}
+assert(css.includes('.topbar-meta-row .build-badge'));
+assert(css.includes('display:inline-flex!important'));
+assert(css.includes('#view-suppliers #suppliersList .ql-party-hidden-actions'));
+assert(css.includes('#txActionSheet #txSheetActions'));
+assert(logic.includes('data-party-actions="supplier"'));
+assert(logic.includes('data-party-actions="customer"'));
+assert(html.includes('Reverse or Trash can change ledger history'));
+assert(java.includes('/index.html?v=2.53.1'));
+assert(gradle.includes('versionCode = 25301'));
+assert(gradle.includes('applicationId = "com.yamangsm.qledger.app"'));
+assert(!fs.existsSync('keystore.properties'));
+console.log('PASS v2.53.1 layout, source-handler IDs, version identity and signing-safety checks');
