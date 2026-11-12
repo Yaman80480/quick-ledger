@@ -7,6 +7,8 @@ on:
     paths:
       - "YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip"
       - ".github/workflows/build-zip-apk.yml"
+      - ".github/studio252/**"
+      - ".github/scripts/**"
 
 permissions:
   contents: read
