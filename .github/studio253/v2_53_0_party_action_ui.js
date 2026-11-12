@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('assert'),fs=require('fs'),path=require('path');
+const {JSDOM}=require('jsdom');
+const html='<!doctype html><html><body><div id="customersList"><article class="supplier-card"><button class="supplier-main"><h3>Mustafa</h3></button><div class="ql-party-quick"><button data-party-actions="customer">⋯</button></div><div class="customer-card-actions ql-party-hidden-actions" hidden><button data-customer-repair="c1">+ Repair</button><button data-customer-receive="c1">Receive</button><button data-customer-adjust="c1">Adjust</button></div></article></div></body></html>';
+const dom=new JSDOM(html,{runScripts:'outside-only'}),win=dom.window;
+let hit=[];win.HTMLDialogElement.prototype.showModal=function(){this.open=true;};win.HTMLDialogElement.prototype.close=function(){this.open=false;};
+const card=win.document.querySelector('.supplier-card');
+for(const b of card.querySelectorAll('.ql-party-hidden-actions button'))b.addEventListener('click',()=>hit.push(b.textContent));
+win.eval(fs.readFileSync(path.resolve(__dirname,'../app/src/main/assets/studio-253.js'),'utf8'));
+card.querySelector('[data-party-actions]').click();
+const sheet=win.document.getElementById('qlPartyActionSheet');assert(sheet&&sheet.open);
+const opts=sheet.querySelectorAll('#qlPartySheetButtons button');assert.equal(opts.length,3);
+opts[2].click();assert.deepStrictEqual(hit,['Adjust']);assert(!sheet.open);
+card.querySelector('[data-party-actions]').click();assert(sheet.open);opts[0].click();assert.deepStrictEqual(hit,['Adjust','+ Repair']);
+console.log('PASS Studio 253 interactive: customer action sheet -> existing handlers, no duplicate event, closes on action');
