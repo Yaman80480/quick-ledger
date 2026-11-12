@@ -62,7 +62,7 @@ jobs:
           build=root/"app/build.gradle.kts"
           text=build.read_text()
           assert "versionCode = 25200" in text and 'versionName = "2.52.0"' in text
-          build.write_text(text.replace("versionCode = 25200","versionCode = 25201").replace('versionName = "2.52.0"','versionName = "2.52.1"'))
+          build.write_text(text.replace("versionCode = 25200","versionCode = 25201").replace('versionName = "2.52.0"','versionName = "2.52.1"').replace("isMinifyEnabled = true","isMinifyEnabled = false"))
           assets=root/"app/src/main/assets"
           for p in assets.rglob("*"):
               if p.is_file() and p.suffix in (".js",".html",".css",".json",".webmanifest"):
