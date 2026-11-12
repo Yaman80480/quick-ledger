@@ -27,7 +27,7 @@ replacement='''  // v2.59.0 Daily Register is a filtered VIEW of the existing au
     const filtered=d.activeTransactions.filter(t=>{
       if(!DAILY.inRange(t,dateRange))return false;
       if(kind && t.kind!==kind)return false;
-      return !q || (d.txSearchText.get(String(t.id))||'').includes(q);
+      return !q || (d.txSearchText.get(String(t.id))||'').includes(q) || String(t.id).toLowerCase().includes(q) || [t.revenue,t.cashReceived,t.amount,t.profit,t.businessExpense,t.stockAssetIn,t.returnAmount].some(v=>v!=null && v!=='' && Number.isFinite(Number(v)) && String(v).includes(q));
     }).slice().sort(sortNewest);
     const summary=DAILY.summarize(filtered,isTransactionReversed);
     const showProfit=can('profit');
