@@ -156,7 +156,7 @@ jobs:
         shell: bash
         run: |
           # Keep README as documentation; avoid brittle text diff on earlier generated README.
-          awk '/^--- a\\/README\\.md$/{exit} {print}' .github/studio256/v2560.patch > /tmp/ql-v2560-code.patch
+          python3 -c "from pathlib import Path; p=Path('.github/studio256/v2560.patch'); Path('/tmp/ql-v2560-code.patch').write_text(p.read_text().split('--- a/README.md')[0])"
           patch --batch --fuzz=0 -p1 -d project < /tmp/ql-v2560-code.patch
           cat >> project/README.md <<'README256'
 
