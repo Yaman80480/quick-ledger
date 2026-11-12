@@ -1,0 +1,46 @@
+      <section class="view active" id="view-dashboard">
+        <div class="studio-overview">
+          <div class="studio-hero" aria-label="Shop available funds">
+            <div class="studio-hero-head"><span class="studio-hero-kicker">Available balance</span><span class="studio-hero-mark" aria-hidden="true">▣</span></div>
+            <strong class="studio-hero-amount" id="dashTotalFunds">Rs 0</strong>
+            <div class="studio-hero-meta"><small id="dashFundsNote">Cash + wallets + bank total</small><small id="dashNetPositionNote">After supplier due: Rs 0</small></div>
+          </div>
+        </div>
+        <div class="studio-dashboard-utils">
+          <details id="dashAccountDetails" class="ql-fund-details">
+            <summary><span>View account breakdown</span><small id="dashBalanceSummary">All accounts</small></summary>
+            <div id="dashAccountBreakdown" class="ql-balance-breakdown" aria-live="polite"></div>
+          </details>
+          <div id="dashPendingSync" class="ql-dash-sync-warning hidden" role="status">
+            <span><strong id="dashPendingSyncCount">Pending cloud rows</strong><small>Cloud verification pending — local entries retained</small></span>
+            <button type="button" data-go="sync">Review</button>
+          </div>
+        </div>
+        <button type="button" class="dash-search" data-dash-search aria-label="Search customers, suppliers, items and transactions"><span class="dash-search-ico" aria-hidden="true">⌕</span><span>Search people, items, IMEI or entries</span></button>
+        <div class="studio-section-top"><h2>Quick actions</h2><button type="button" class="text-btn" data-go="quick">All entries</button></div>
+        <div class="studio-shortcuts" aria-label="Frequently used actions">
+          <button type="button" data-open-quick="repair"><b aria-hidden="true">⌁</b><span>Repair</span></button>
+          <button type="button" data-open-quick="stock"><b aria-hidden="true">▦</b><span>Purchase</span></button>
+          <button type="button" data-open-quick="pay"><b aria-hidden="true">↑</b><span>Pay</span></button>
+          <button type="button" data-open-quick="receive"><b aria-hidden="true">↓</b><span>Receive</span></button>
+          <button type="button" data-open-quick="expense"><b aria-hidden="true">≡</b><span>Expense</span></button>
+        </div>
+        <details class="dashboard-more-actions studio-tools">
+          <summary><span><strong>Tools & other entries</strong><small>Sales, inventory, returns, trading and more</small></span><b aria-hidden="true">＋</b></summary>
+          <div class="quick-grid dashboard-actions">
+            <button data-open-quick="sale" class="quick-card"><b>▣</b><span>Direct Sale</span></button>
+            <button id="smartImportHomeBtn" class="quick-card" type="button"><b>⇩</b><span>Smart Import</span></button>
+            <button data-go="inventory" class="quick-card"><b>▥</b><span>Inventory</span></button>
+            <button data-open-quick="returns" class="quick-card"><b>↶</b><span>Return / Refund</span></button>
+            <button data-open-quick="transfer" class="quick-card"><b>↔</b><span>Transfer</span></button>
+            <button data-go="credit" class="quick-card"><b>◎</b><span>Customers</span></button>
+            <button data-go="suppliers" class="quick-card"><b>◇</b><span>Suppliers</span></button>
+            <button data-go="reminders" class="quick-card"><b>✓</b><span>To Buy</span></button>
+            <button data-go="mobile" class="quick-card"><b>▱</b><span>Mobile Trading</span></button>
+            <button data-go="stickers" class="quick-card"><b>▤</b><span>Sticker Print</span></button>
+            <button id="repairCenterBtn" class="quick-card" type="button"><b>⌁</b><span>Repairs & Collection</span></button>
+          </div>
+        </details>
+        <div class="studio-section-top"><h2>Recent activity</h2><button class="text-btn" data-go="history">View all</button></div>
+        <div id="recentList" class="list"></div>
+      </section>
