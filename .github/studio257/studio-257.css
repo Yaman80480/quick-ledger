@@ -1,0 +1,13 @@
+/* Studio 257: compact, read-only recovery review. No finance form styling changed. */
+.ql257-review{margin-top:12px;border:1px solid #c7e3d8;border-radius:16px;background:#f7fcfa;overflow:hidden}
+.ql257-review summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:13px 15px;font-weight:750;color:#116b5c;gap:8px}
+.ql257-review .ql257-review-body{padding:0 12px 12px}
+.ql257-review table{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto}
+.ql257-review th,.ql257-review td{padding:9px 5px;text-align:left;vertical-align:top;border-top:1px solid #dceae4}
+.ql257-review th{font-weight:700;color:#52665e}
+.ql257-review .ql257-label{font-weight:700;word-break:break-word}
+.ql257-review .ql257-risk{color:#a34a20;font-weight:700}
+.ql257-review .ql257-tip{font-size:11px;color:#657970;margin:8px 4px 0;line-height:1.5}
+#recoveryConflictExportBtn{display:inline-flex;align-items:center;justify-content:center;margin:12px 0 2px;padding:13px 17px;min-height:44px}
+#recoveryConflictExportBtn.hidden,.ql257-review.hidden{display:none!important}
+@media(max-width:390px){.ql257-review table{font-size:11px}.ql257-review th,.ql257-review td{padding:7px 3px}}
