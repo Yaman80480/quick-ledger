@@ -1,0 +1,24 @@
+/* YAMAN Quick Ledger 2.58.0 | Quick-first daily record screen */
+#repairForm .ql258-modebar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:13px;background:linear-gradient(100deg,rgba(15,118,110,.12),rgba(10,90,100,.04));border:1px solid rgba(15,118,110,.2);margin:10px 0 12px}
+#repairForm .ql258-modebar strong{font-size:14px;display:block}#repairForm .ql258-modebar small{font-size:11px;display:block;margin-top:2px;opacity:.85}
+#repairForm #ql258ModeToggle{background:transparent;border:1px solid rgba(15,118,110,.4);color:var(--primary,#04786a);border-radius:11px;padding:9px 11px;font:inherit;font-size:12px;font-weight:750;white-space:nowrap}
+#repairForm .ql258-preset-line{display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 14px}
+#repairForm .ql258-preset-line button{font:inherit;font-weight:650;font-size:12px;border:1px solid rgba(93,125,133,.3);border-radius:999px;background:var(--surface,rgba(118,139,145,.08));color:inherit;padding:8px 11px;min-height:36px}
+#repairForm .ql258-preset-line button:active{transform:scale(.98)}
+#repairForm .ql258-receipt-note{font-size:12px;line-height:1.5;color:var(--muted,#64748b);margin:0 0 13px}
+#repairForm.ql258-fast .ql258-hide-fast,#repairForm.ql258-fast .repair-inventory-block,#repairForm.ql258-fast #toggleSplitPayment,#repairForm.ql258-fast #splitPaymentBox,#repairForm.ql258-fast #repairAdvanceOption,#repairForm.ql258-fast .optional-details{display:none!important}
+#repairForm.ql258-fast .ql258-first-row,#repairForm.ql258-fast .ql258-cost-row{display:block}
+#repairForm.ql258-fast .ql258-first-row>label,#repairForm.ql258-fast .ql258-cost-row>label{width:100%}
+#repairForm.ql258-fast .profit-preview-grid>span:not(:first-child){display:none}
+#repairForm.ql258-fast .profit-preview-grid{display:block;padding:11px 13px;border-radius:14px}
+#repairForm.ql258-fast .ql258-field-label{font-weight:700}
+#repairForm.ql258-fast .ql258-modebar{margin-top:3px}
+#repairForm.ql258-fast button.sticky-save{min-height:52px;font-weight:800;font-size:16px}
+#repairForm.ql258-advanced .ql258-only-fast{display:none!important}
+#repairForm.ql258-advanced .ql258-hide-fast{display:initial}
+@media (max-width:500px){#repairForm .ql258-modebar{padding:10px}#repairForm #ql258ModeToggle{font-size:11px}#repairForm .ql258-preset-line button{font-size:11px}}
+
+#repairForm .ql258-suggestion-row{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+#repairForm .ql258-suggestion-row .ql258-preset-line{flex:1;min-width:175px}
+#repairForm #ql258RepeatLast{margin-top:3px;white-space:nowrap;min-height:36px;border-radius:10px}
+#repairForm #ql258RepeatLast:disabled{opacity:.45}
