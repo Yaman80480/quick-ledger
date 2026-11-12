@@ -41,6 +41,8 @@ test('read-only module loaded before main',()=>assert.ok(html.indexOf('daily-reg
 test('date filters in DOM',()=>['today','yesterday','week','month','all','custom'].forEach(x=>assert.ok(html.includes('data-ql259-range="'+x+'"'))));
 test('separate financial summaries',()=>['ql259Billed','ql259Received','ql259Cost','ql259Profit','ql259Expenses','ql259DueReceived','ql259SupplierPaid'].forEach(x=>assert.ok(html.includes('id="'+x+'"'))));
 test('filter controls bound to renderHistory',()=>assert.ok(main.includes('bindDailyRegisterControls()')));
+test('history search includes amounts',()=>assert.ok(main.includes('t.revenue,t.cashReceived,t.amount,t.profit')));
+test('history deep link searches stable ID',()=>assert.ok(main.includes('String(t.id).toLowerCase().includes(q)')));
 test('no new write or cloud code in module',()=>{const code=fs.readFileSync(path.join(root,'app/src/main/assets/daily-register-259.js'),'utf8');['localStorage.setItem(', 'fetch(', '.upsert(', 'saveState(', 'addTransaction('].forEach(x=>assert.ok(!code.includes(x)))});
 test('lightweight compact register CSS',()=>assert.ok(css.includes('ql259-summary')));
 test('same storage key',()=>assert.ok(main.includes("storageKey: 'yaman.quickledger.v1'")));
