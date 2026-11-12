@@ -39,6 +39,7 @@ replace_once(p,'  <link rel="stylesheet" href="studio-253.css?v=2.53.0" />',
  '  <link rel="stylesheet" href="studio-253.css?v=2.53.1" />\n  <link rel="stylesheet" href="studio-2531.css?v=2.53.1" />')
 replace_once(p,'<div id="txSheetActions" class="tx-sheet-actions"></div><button type="button" id="txSheetCancel"',
  '<div id="txSheetActions" class="tx-sheet-actions"></div><p class="ql-tx-action-note">Reverse or Trash can change ledger history. Review Audit first.</p><button type="button" id="txSheetCancel"')
+p.write_text(p.read_text().replace('STUDIO PRO v2.53.0','STUDIO v2.53.1'))
 (assets/'studio-2531.css').write_bytes((source/'studio-2531.css').read_bytes())
 for rel in ['app/src/main/assets/index.html','app/src/main/assets/manifest.webmanifest','app/src/main/assets/service-worker.js','app/src/main/assets/compat-loader.js','app/src/main/java/com/yamangsm/qledger/app/MainActivity.java','app/build.gradle.kts','package.json']:
     target=root/rel
