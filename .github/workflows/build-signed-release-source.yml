@@ -70,6 +70,11 @@ jobs:
                       data=p.read_text()
                       if "2.52.0" in data: p.write_text(data.replace("2.52.0","2.52.1"))
                   except UnicodeDecodeError: pass
+          native=root/"app/src/main/java/com/yamangsm/qledger/app/MainActivity.java"
+          native.write_text(native.read_text().replace("2.52.0","2.52.1"))
+          for p in (root/"tests").glob("v2_52_0_*.js"):
+              t=p.read_text().replace("2.52.0","2.52.1").replace("25200","25201")
+              p.write_text(t)
           assert not (root/"keystore.properties").exists(), "Never package release signing secrets in CI checkout"
           print("Release version 2.52.1, versionCode 25201, same package and storage keys")
           PY
