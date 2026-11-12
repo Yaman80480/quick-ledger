@@ -1,4 +1,4 @@
-name: Build YAMAN Quick Ledger v2.51.1 APK from ZIP
+name: Build YAMAN Quick Ledger v2.52.0 APK from ZIP
 
 on:
   workflow_dispatch:
@@ -46,6 +46,11 @@ jobs:
         run: |
           python3 .github/scripts/patch-v2511.py project
 
+      - name: Apply Studio v2.52.0 full UI redesign
+        shell: bash
+        run: |
+          python3 .github/scripts/patch-v2520.py project
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -71,7 +76,8 @@ jobs:
         run: |
           node --check app/src/main/assets/main.js
           node --check app/src/main/assets/main.legacy.js
-          node tests/v2_51_0_premium_ui_smoke.js
+          node tests/v2_52_0_studio_ui_test.js
+          node tests/v2_52_0_safety_regression.js
           node tests/ledger_calculation_test.js
           node tests/workflow_supplier_twoway_regression_test.js
 
@@ -126,7 +132,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: YAMAN-QuickLedger-v2.51.1-DEBUG-APK
+          name: YAMAN-QuickLedger-v2.52.0-DEBUG-APK
           path: project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
