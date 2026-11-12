@@ -1,0 +1,87 @@
+name: Build YAMAN Quick Ledger APK from ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip"
+      - ".github/workflows/build-zip-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract the uploaded Android Studio project
+        shell: bash
+        run: |
+          test -f YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip
+          mkdir -p project
+          python3 - <<'PY'
+          import pathlib, zipfile
+          source = pathlib.Path("YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip")
+          root = pathlib.Path("project").resolve()
+          with zipfile.ZipFile(source) as archive:
+              for info in archive.infolist():
+                  target = (root / info.filename).resolve()
+                  if not target.is_relative_to(root):
+                      raise SystemExit("Unsafe file path in source ZIP")
+                  if info.filename.endswith((".jks", ".keystore")) or "KEYSTORE_PASSWORDS" in info.filename.upper():
+                      raise SystemExit("Signing secrets must never be uploaded in source ZIP")
+              archive.extractall(root)
+          print("Project ZIP verified and extracted")
+          PY
+          test -f project/app/build.gradle.kts
+          test -f project/gradle/wrapper/gradle-wrapper.jar
+
+      - name: Configure Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: project/package-lock.json
+
+      - name: Install JS dependencies, build assets, and run focused tests
+        working-directory: project
+        run: |
+          npm ci
+          npm run build
+          node tests/v2_51_0_premium_ui_smoke.js
+          node tests/workflow_supplier_twoway_regression_test.js
+          node tests/ledger_calculation_test.js
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35 build dependencies
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble debug APK
+        working-directory: project
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleDebug --stacktrace
+
+      - name: Upload APK for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: YAMAN-QuickLedger-v2.51.0-DEBUG-APK
+          path: project/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
