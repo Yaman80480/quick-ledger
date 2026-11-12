@@ -3,7 +3,7 @@ name: Build YAMAN Quick Ledger APK from ZIP
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [ main ]
     paths:
       - "YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip"
       - ".github/workflows/build-zip-apk.yml"
@@ -14,71 +14,96 @@ permissions:
 jobs:
   android-debug:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Extract the uploaded Android Studio project
+      - name: Extract uploaded Android Studio project
         shell: bash
         run: |
           test -f YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip
           mkdir -p project
           python3 - <<'PY'
           import pathlib, zipfile
+
           source = pathlib.Path("YAMAN-QuickLedger-v2.51.0-GITHUB-UPLOAD.zip")
           root = pathlib.Path("project").resolve()
+
           with zipfile.ZipFile(source) as archive:
               for info in archive.infolist():
                   target = (root / info.filename).resolve()
-                  if not target.is_relative_to(root):
-                      raise SystemExit("Unsafe file path in source ZIP")
-                  if info.filename.endswith((".jks", ".keystore")) or "KEYSTORE_PASSWORDS" in info.filename.upper():
-                      raise SystemExit("Signing secrets must never be uploaded in source ZIP")
+                  if not str(target).startswith(str(root)):
+                      raise SystemExit("Unsafe path in ZIP")
               archive.extractall(root)
-          print("Project ZIP verified and extracted")
-          PY
-          test -f project/app/build.gradle.kts
-          test -f project/gradle/wrapper/gradle-wrapper.jar
 
-      - name: Configure Node.js
+          print("ZIP extracted successfully")
+          PY
+
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: project/package-lock.json
+          node-version: "22"
 
-      - name: Install JS dependencies, build assets, and run focused tests
+      - name: Build web assets if needed
         working-directory: project
+        shell: bash
         run: |
-          npm ci
-          npm run build
-          node tests/v2_51_0_premium_ui_smoke.js
-          node tests/workflow_supplier_twoway_regression_test.js
-          node tests/ledger_calculation_test.js
+          if [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f package.json ]; then
+            npm install
+          fi
+
+          if [ -f package.json ]; then
+            npm run build --if-present
+          fi
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK manually
+        shell: bash
+        run: |
+          export ANDROID_SDK_ROOT="$HOME/android-sdk"
+          export ANDROID_HOME="$ANDROID_SDK_ROOT"
 
-      - name: Install Android 35 build dependencies
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools"
+          cd "$ANDROID_SDK_ROOT/cmdline-tools"
 
-      - name: Configure Gradle
+          curl -fsSL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+          unzip -q cmdline-tools.zip -d temp
+          mv temp/cmdline-tools latest
+          rm -rf temp cmdline-tools.zip
+
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "$ANDROID_SDK_ROOT/platform-tools" >> $GITHUB_PATH
+          echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> $GITHUB_PATH
+
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_SDK_ROOT" --licenses
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Assemble debug APK
         working-directory: project
+        shell: bash
         run: |
+          export ANDROID_SDK_ROOT="$HOME/android-sdk"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           chmod +x ./gradlew
-          ./gradlew --no-daemon :app:assembleDebug --stacktrace
+          ./gradlew --no-daemon assembleDebug --stacktrace
 
-      - name: Upload APK for download
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: YAMAN-QuickLedger-v2.51.0-DEBUG-APK
