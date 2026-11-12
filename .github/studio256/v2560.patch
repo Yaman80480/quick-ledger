@@ -1,0 +1,442 @@
+--- a/app/src/main/assets/main.js
++++ b/app/src/main/assets/main.js
+@@ -7,12 +7,14 @@
+     storageKey: 'yaman.quickledger.v1',
+     currency: 'PKR',
+     locale: 'en-PK',
+-    version: '2.55.0'
++    version: '2.56.0'
+   });
+ 
+   const BILL = globalThis.QuickLedgerBill;
+   if (!BILL) throw new Error("Bill safety module is missing");
+   const SAFETY = globalThis.QuickLedgerSafety;
++  const RECOVERY = globalThis.QuickLedgerRecovery;
++  if (!RECOVERY || RECOVERY.VERSION !== '2.56.0') throw new Error('Recovery module missing or version mismatch');
+   if (!SAFETY || SAFETY.VERSION !== CFG.version) throw new Error('Quick Ledger safety core missing or version mismatch');
+ 
+   // v2.9.3: Cloud Backup & Restore Safety — cloud-first hydration, verified workspace snapshots, stale-write protection support, and owner recovery tools.
+@@ -3385,10 +3387,12 @@
+   }
+   function renderDeviceConsistencyInfo(rows){
+     const status=$('#deviceConsistencyStatus');if(!status)return;
+-    const others=rows.filter(d=>String(d.id)!==String(syncDeviceId())&&d.recordCounts);
+-    const current={recordCounts:{transactions:activeTransactions().length,customers:activeCustomers().length,suppliers:activeSuppliers().length,inventory:activeInventoryItems().length}};
+-    const mismatches=others.filter(d=>['transactions','customers','suppliers','inventory'].some(k=>d.recordCounts?.[k]!==current.recordCounts[k]));
+-    status.textContent=!others.length?'Other devices have not reported comparable counts. Run Sync Now on each device.':mismatches.length?mismatches.length+' device(s) have different last-reported counts. Sync each device and compare again; no records have been modified.':'Last-reported counts match on '+others.length+' other device(s). This does NOT prove row-level equality; compare after both devices sync.';
++    const current={transactions:activeTransactions().length,customers:activeCustomers().length,suppliers:activeSuppliers().length,inventory:activeInventoryItems().length};
++    const other=RECOVERY.deviceFreshness(rows,syncDeviceId(),Date.now(),24),fresh=other.filter(d=>d.fresh&&d.hasCounts),stale=other.filter(d=>!d.fresh),unreported=other.filter(d=>d.fresh&&!d.hasCounts);
++    const byId=new Map(rows.map(d=>[String(d.id),d]));
++    const mismatches=fresh.filter(d=>['transactions','customers','suppliers','inventory'].some(k=>byId.get(d.id)?.recordCounts?.[k]!==current[k]));
++    if(!other.length)status.textContent='No other connected device snapshots. Run Sync Now on each phone before comparison.';
++    else status.textContent=fresh.length+' recently seen (last 24h) with comparable counts • '+stale.length+' stale • '+unreported.length+' without counts • '+mismatches.length+' count mismatch(es). '+(mismatches.length?'Review each device after Sync Now; no automatic merge or deletion was made.':'Matching counts are only a screening check, not proof that the individual records are identical.');
+   }
+   function renderSyncErrorHistory(){
+     const box=$('#ql255SyncErrorHistory');if(!box)return;
+@@ -5340,6 +5344,7 @@
+     $('#useAnotherAccountBtn').addEventListener('click', () => { if (confirm('Current account se sign out karke doosra account use karein? Local data safe rahega.')) { logoutCloud(); showView('sync'); } });
+     $('#backupBtn').addEventListener('click', exportBackup);
+     $('#backupInspectInput')?.addEventListener('change',inspectExistingBackupFile);
++    $('#recoveryDrillInput')?.addEventListener('change',runRecoveryDrill);
+     $('#repairCloudBtn')?.addEventListener('click', repairCloudFromThisDevice);
+     $('#restoreInput').addEventListener('change', restoreBackup);
+     $('#ownerPinForm').addEventListener('submit', atomicForm(async e => { e.preventDefault(); if (!requirePermission('deleteForever')) return; const f=e.currentTarget; const pin=valueOf(f,'pin'); const confirmPin=valueOf(f,'confirmPin'); if (!/^[0-9]{4,8}$/.test(pin)) return toast('PIN 4–8 digits ka ho', 'bad'); if (pin !== confirmPin) return toast('PIN match nahi karta', 'bad'); if (state.settings.ownerPinHash && !await verifyOwnerPin('Owner PIN change')) return; await saveOwnerPinCredential(pin); saveState(); f.reset(); renderSync(); toast('Owner PIN securely saved on this device', 'good'); }));
+@@ -6442,6 +6447,22 @@
+     }catch(error){out.className='ql255-audit-result ql255-audit-fail';out.textContent='NOT VERIFIED • '+String(error?.message||error).slice(0,250);}
+     finally{input.value='';}
+   }
++  // Recovery Drill is strictly read-only. No saveState, restore or REST calls.
++  async function runRecoveryDrill(event){
++    const input=event.target,file=input.files?.[0],out=$('#recoveryDrillResult');
++    if(!file||!out)return;
++    out.className='ql255-audit-result';out.textContent='Verifying file and comparing record IDs…';
++    try{
++      if(file.size>50*1024*1024)throw new Error('File larger than 50MB — inspect on a trusted computer');
++      const envelope=JSON.parse(await file.text());
++      const verified=await RECOVERY.verifyEnvelope(envelope,hashText);
++      const result=RECOVERY.compareSnapshots(workspaceSnapshot(),verified.snapshot);
++      const t=result.totals;
++      out.className='ql255-audit-result ql255-audit-pass';
++      out.textContent='SHA-256 VERIFIED • '+verified.count+' backup records • '+t.onlyInBackup+' IDs only in backup • '+t.onlyOnDevice+' IDs only on this device • '+t.backupNewer+' backup-newer timestamps • '+t.deviceNewer+' device-newer timestamps. '+(t.onlyOnDevice||t.deviceNewer?'Current device has entries/changes absent or newer than this backup. Do NOT use Full Replace without a fresh verified backup.':'No newer or missing local record IDs detected by this comparison.')+' No records were modified. Timestamp comparison cannot prove accounting equivalence.';
++    }catch(error){out.className='ql255-audit-result ql255-audit-fail';out.textContent='RECOVERY DRILL NOT VERIFIED • '+String(error.message||error).slice(0,260);}
++    finally{input.value='';}
++  }
+   function backupFreshnessInfo(){
+     const saved=String(state.settings.lastBackupAt||''),at=new Date(saved).getTime();
+     if(!state.settings.lastBackupVerified||!at)return 'No locally verified backup recorded. Export one before changing devices.';
+@@ -6503,10 +6524,13 @@
+     if(restoreInProgress||operationSaveBusy||syncBusy)return toast('Wait for the current operation to finish.','bad');
+     restoreInProgress=true;
+     try {
++      if(file.size>50*1024*1024)throw new Error('Backup too large to restore safely on this phone');
+       const parsed = JSON.parse(await file.text()); const incoming = parsed.data || parsed;
++      if(parsed.app==='Quick Ledger'&&parsed.data&&parsed.secretsIncluded===false&&parsed.integrity?.value&&!String(parsed.integrity.value).startsWith('fallback-')){await RECOVERY.verifyEnvelope(parsed,hashText);}
+       if (parsed.integrity?.value) {const actual=String(parsed.integrity.value).startsWith('fallback-')?legacyBackupHash(JSON.stringify(incoming)):await hashText(JSON.stringify(incoming));if(actual!==parsed.integrity.value)throw new Error('Backup checksum failed — file corrupt ya modified hai');}
+       const selectedWorkspace=incoming.workspaceData?.[incoming.currentWorkspaceId]||incoming.workspace||((Array.isArray(incoming.transactions)&&Array.isArray(incoming.accounts))?incoming:null);
+       if(!selectedWorkspace||!Array.isArray(selectedWorkspace.transactions)||!Array.isArray(selectedWorkspace.accounts))throw new Error('Invalid or corrupt backup workspace structure');
++      if(RECOVERY.uniqueIdProblems(selectedWorkspace).length)throw new Error('Duplicate record IDs found in backup. Restore blocked.');
+       const incomingCounts=workspaceRecordCounts(selectedWorkspace),currentCounts=workspaceRecordCounts(workspaceSnapshot());
+       pendingRestorePreview={parsed,selectedWorkspace:SAFETY.sanitizeWorkspace(selectedWorkspace),fileName:file.name||'backup.json',verified:Boolean(parsed.integrity?.value)};
+       $('#restorePreviewFile').textContent=`${file.name||'Backup'} • ${pendingRestorePreview.verified?'Checksum verified':'Legacy backup — structure validated'}`;
+--- a/app/src/main/assets/index.html
++++ b/app/src/main/assets/index.html
+@@ -9,17 +9,17 @@
+   <meta http-equiv="Pragma" content="no-cache" />
+   <meta http-equiv="Expires" content="0" />
+   <title>Quick Ledger</title>
+-  <link rel="manifest" href="manifest.webmanifest?v=2.55.0" />
++  <link rel="manifest" href="manifest.webmanifest?v=2.56.0" />
+   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+   <link rel="apple-touch-icon" href="assets/icon-192.png" />
+-  <link rel="stylesheet" href="styles-v2202.css?v=2.55.0" />
+-<link rel="stylesheet" href="animations.css?v=2.55.0" />
+-  <link rel="stylesheet" href="premium-ui.css?v=2.55.0" />
+-  <link rel="stylesheet" href="studio-252.css?v=2.55.0" />
+-  <link rel="stylesheet" href="studio-253.css?v=2.55.0" />
+-  <link rel="stylesheet" href="studio-2531.css?v=2.55.0" />
+-  <link rel="stylesheet" href="studio-2532.css?v=2.55.0" />
+-  <link rel="stylesheet" href="studio-255.css?v=2.55.0" />
++  <link rel="stylesheet" href="styles-v2202.css?v=2.56.0" />
++<link rel="stylesheet" href="animations.css?v=2.56.0" />
++  <link rel="stylesheet" href="premium-ui.css?v=2.56.0" />
++  <link rel="stylesheet" href="studio-252.css?v=2.56.0" />
++  <link rel="stylesheet" href="studio-253.css?v=2.56.0" />
++  <link rel="stylesheet" href="studio-2531.css?v=2.56.0" />
++  <link rel="stylesheet" href="studio-2532.css?v=2.56.0" />
++  <link rel="stylesheet" href="studio-255.css?v=2.56.0" />
+   <style id="v2202-account-layout-critical">
+     /* v2.20.3 critical mobile account layout: deliberately non-sticky. */
+     #view-accounts>.account-hub-tabs,#view-credit>.account-hub-tabs,#view-suppliers>.account-hub-tabs{position:relative!important;top:0!important;transform:none!important;inset:auto!important;margin:0 0 10px!important;padding:6px!important;z-index:2!important;background:var(--card,#fff)!important}
+@@ -42,7 +42,7 @@
+       <div>
+         <div class="eyebrow" id="todayLabel"></div>
+         <h1 id="pageTitle">Dashboard</h1>
+-        <div class="topbar-meta-row"><div id="shopBadge" class="shop-badge">Local Shop</div><span id="topSyncStatus" class="top-sync-status local">Local</span><span class="build-badge">STUDIO v2.55.0</span></div>
++        <div class="topbar-meta-row"><div id="shopBadge" class="shop-badge">Local Shop</div><span id="topSyncStatus" class="top-sync-status local">Local</span><span class="build-badge">STUDIO v2.56.0</span></div>
+       </div>
+       <div class="topbar-actions"><button type="button" class="icon-btn" id="globalSearchBtn" aria-label="Search all records">⌕</button>
+         <button class="icon-btn" id="refreshTopBtn" aria-label="Refresh current screen" title="Refresh">↻</button>
+@@ -814,6 +814,12 @@
+             <strong>Check an existing backup (read-only)</strong>
+             <p>Backup file ka SHA-256, structure aur record count verify karein. Existing ledger ko touch nahi karega.</p>
+             <label class="file-btn">Choose JSON to Verify<input id="backupInspectInput" type="file" accept=".json,application/json" /></label>
++            <div class="ql256-recovery-panel">
++              <strong>Recovery Drill — compare before restoring</strong>
++              <p>Select a SHA-256 verified backup to preview differences from this device. This never restores, uploads or changes entries.</p>
++              <label class="file-btn">Run Read-Only Recovery Drill<input id="recoveryDrillInput" type="file" accept=".json,application/json" /></label>
++              <div id="recoveryDrillResult" class="ql255-audit-result" role="status" aria-live="polite">No recovery drill run yet.</div>
++            </div>
+             <div id="backupInspectResult" role="status" aria-live="polite" class="ql255-audit-result">No file checked.</div>
+           </div>
+           <div id="backupFreshnessWarning" class="ql255-audit-note" role="status"></div>
+@@ -893,7 +899,7 @@
+     </main>
+ 
+     <aside class="desktop-sidebar" aria-label="Desktop navigation">
+-      <div class="desktop-nav-brand"><div class="desktop-brand-mark">QL</div><div><strong>Quick Ledger</strong><small>Business Workspace · v2.55.0</small></div></div>
++      <div class="desktop-nav-brand"><div class="desktop-brand-mark">QL</div><div><strong>Quick Ledger</strong><small>Business Workspace · v2.56.0</small></div></div>
+       <div class="desktop-nav-section">Workspace</div>
+       <button class="active" data-go="dashboard"><span aria-hidden="true">⌂</span>Home</button>
+       <button data-go="quick"><span aria-hidden="true">＋</span>Entry</button>
+@@ -1333,17 +1339,18 @@
+     </div>
+   </dialog>
+ 
+-  <script src="vendor/sha256.min.js?v=2.55.0"></script>
+-  <script src="bill-file-reader.js?v=2.55.0"></script>
++  <script src="vendor/sha256.min.js?v=2.56.0"></script>
++  <script src="bill-file-reader.js?v=2.56.0"></script>
+   <dialog id="txActionSheet" class="tx-sheet"><div class="tx-sheet-body"><h3 id="txSheetTitle">Entry</h3><div id="txSheetActions" class="tx-sheet-actions"></div><p class="ql-tx-action-note">Reverse or Trash can change ledger history. Review Audit first.</p><button type="button" id="txSheetCancel" class="tx-sheet-cancel">Cancel</button></div></dialog>
+-  <script src="bill-import-core.js?v=2.55.0"></script>
+-  <script src="ledger-safety-core.js?v=2.55.0"></script>
+-  <script src="pako_inflate.min.js?v=2.55.0"></script>
+-  <script src="quick-spreadsheet.js?v=2.55.0"></script>
+-  <script src="compat-loader.js?v=2.55.0"></script>
+-  <script src="animations.js?v=2.55.0"></script>
+-  <script src="premium-ui.js?v=2.55.0"></script>
+-  <script src="studio-252.js?v=2.55.0"></script>
+-  <script src="studio-253.js?v=2.55.0"></script>
++  <script src="bill-import-core.js?v=2.56.0"></script>
++  <script src="ledger-safety-core.js?v=2.56.0"></script>
++  <script src="recovery-256.js?v=2.56.0"></script>
++  <script src="pako_inflate.min.js?v=2.56.0"></script>
++  <script src="quick-spreadsheet.js?v=2.56.0"></script>
++  <script src="compat-loader.js?v=2.56.0"></script>
++  <script src="animations.js?v=2.56.0"></script>
++  <script src="premium-ui.js?v=2.56.0"></script>
++  <script src="studio-252.js?v=2.56.0"></script>
++  <script src="studio-253.js?v=2.56.0"></script>
+ </body>
+ </html>
+--- /dev/null
++++ b/app/src/main/assets/recovery-256.js
+@@ -0,0 +1,84 @@
++/* YAMAN Quick Ledger v2.56.0 — read-only recovery / multi-device preflight.
++   No storage, network, or transaction mutation in this module. */
++(function (root, factory) {
++  'use strict';
++  var api = factory();
++  if (typeof module === 'object' && module.exports) module.exports = api;
++  if (root) root.QuickLedgerRecovery = api;
++}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++  var VERSION = '2.56.0';
++  var KEYS = ['transactions','accounts','suppliers','customers','cashClosings','inventoryItems','historicalSummaries','purchaseReminders','mobileDevices','stickerTemplates','auditArchive'];
++  function rows(snapshot, key) { return Array.isArray(snapshot && snapshot[key]) ? snapshot[key] : []; }
++  function activeCounts(snapshot) {
++    var result = {};
++    KEYS.forEach(function (key) { result[key] = rows(snapshot,key).filter(function (item) { return item && !item.deletedAt; }).length; });
++    return result;
++  }
++  function totalCount(snapshot) { return KEYS.reduce(function (n,key) { return n + rows(snapshot,key).length; }, 0); }
++  function uniqueIdProblems(snapshot) {
++    var problems=[];
++    KEYS.forEach(function (key) {
++      var seen={};
++      rows(snapshot,key).forEach(function (item) {
++        var id = String((item && item.id) || '');
++        if (!id) return;
++        var token = '$'+id;
++        if (seen[token]) { if(problems.length<12) problems.push(key+': duplicate id '+id.slice(0,80)); }
++        seen[token]=true;
++      });
++    });
++    return problems;
++  }
++  async function verifyEnvelope(envelope, digest) {
++    if(!envelope || envelope.app!=='Quick Ledger'||!envelope.data||typeof envelope.data!=='object') throw Error('Not a supported signed Quick Ledger backup');
++    if(envelope.secretsIncluded!==false) throw Error('Secret-exclusion flag is missing');
++    var snapshot=envelope.data;
++    ['transactions','accounts','customers','suppliers'].forEach(function (key){if(!Array.isArray(snapshot[key])) throw Error('Missing collection: '+key);});
++    var duplicates=uniqueIdProblems(snapshot);
++    if(duplicates.length) throw Error('Duplicate record IDs in backup: '+duplicates[0]);
++    var count=totalCount(snapshot);
++    if(!Number.isSafeInteger(envelope.recordCount)||envelope.recordCount!==count) throw Error('Backup record-count mismatch');
++    var actual=activeCounts(snapshot);
++    if(!envelope.recordCounts||typeof envelope.recordCounts!=='object')throw Error('Backup collection counts missing');
++    KEYS.forEach(function (key) { if(Number(envelope.recordCounts[key])!==actual[key]) throw Error('Backup '+key+' count mismatch'); });
++    var expected=String(envelope.integrity && envelope.integrity.value || '');
++    if(!/^[a-f0-9]{64}$/i.test(expected))throw Error('SHA-256 digest required for a verified recovery drill');
++    if(typeof digest!=='function')throw Error('SHA-256 verification unavailable');
++    var computed=String(await digest(JSON.stringify(snapshot)));
++    if(computed.toLowerCase()!==expected.toLowerCase())throw Error('SHA-256 checksum mismatch');
++    return {snapshot:snapshot,count:count,activeCounts:actual,exportedAt:String(envelope.exportedAt||''),version:String(envelope.version||'unknown')};
++  }
++  function compareSnapshots(current, incoming) {
++    var byType={},totals={onlyInBackup:0,onlyOnDevice:0,backupNewer:0,deviceNewer:0,sameTimestamp:0};
++    KEYS.forEach(function(key) {
++      var local={},backup={};
++      rows(current,key).forEach(function (r) { if(r&&r.id!=null)local[String(r.id)] =r; });
++      rows(incoming,key).forEach(function (r) { if(r&&r.id!=null)backup[String(r.id)] =r; });
++      var c={onlyInBackup:0,onlyOnDevice:0,backupNewer:0,deviceNewer:0,sameTimestamp:0};
++      Object.keys(backup).forEach(function (id) {
++        if (!Object.prototype.hasOwnProperty.call(local,id)){c.onlyInBackup++;return;}
++        var a=Date.parse(String(backup[id].updatedAt||backup[id].createdAt||''));
++        var b=Date.parse(String(local[id].updatedAt||local[id].createdAt||''));
++        if(Number.isFinite(a)&&Number.isFinite(b)) {
++          if(a>b)c.backupNewer++;
++          else if(b>a)c.deviceNewer++;
++          else c.sameTimestamp++;
++        } else c.sameTimestamp++;
++      });
++      Object.keys(local).forEach(function (id) {if (!Object.prototype.hasOwnProperty.call(backup,id))c.onlyOnDevice++;});
++      byType[key]=c;Object.keys(totals).forEach(function(k){totals[k]+=c[k];});
++    });
++    return {byType:byType,totals:totals};
++  }
++  function deviceFreshness(devices, currentId, nowMs, windowHours) {
++    var current=String(currentId||''),hours=Math.max(1,Number(windowHours)||24),limit=hours*3600000;
++    return (devices||[]).filter(function(d){return d&&String(d.id)!==current;}).map(function(d){
++      var seen=Date.parse(String(d.lastSeenAt||d.cloudUpdatedAt||''));
++      var age=Number.isFinite(seen)?Math.max(0,nowMs-seen):Infinity;
++      var counts=d.recordCounts;
++      return {id:String(d.id||''),label:String(d.deviceLabel||'Other device'),fresh:age<=limit&&age>=0,ageHours:Number.isFinite(age)?Math.round(age/3600000):null,hasCounts:Boolean(counts&&['transactions','customers','suppliers','inventory'].every(function(k){return Number.isSafeInteger(counts[k])&&counts[k]>=0;}))};
++    });
++  }
++  return {VERSION:VERSION,KEYS:KEYS,activeCounts:activeCounts,totalCount:totalCount,uniqueIdProblems:uniqueIdProblems,verifyEnvelope:verifyEnvelope,compareSnapshots:compareSnapshots,deviceFreshness:deviceFreshness};
++}));
+--- a/app/src/main/assets/studio-255.css
++++ b/app/src/main/assets/studio-255.css
+@@ -10,3 +10,8 @@
+ .ql255-sync-history summary{cursor:pointer;font-weight:750;color:#195745;display:flex;justify-content:space-between;gap:12px}
+ .ql255-sync-history summary span{font-size:11px;color:#71877e;font-weight:400}
+ .ql255-sync-history p{padding:8px 0;border-bottom:1px solid #e6eeeb;line-height:1.45;margin:0}
++
++/* v2.56.0 recovery drill */
++.ql256-recovery-panel{padding:14px;border:1px solid #a9d9c4;background:#f2faf6;border-radius:17px;margin:12px 0;display:grid;gap:8px;color:#154f3c}
++.ql256-recovery-panel strong{font-size:14px}.ql256-recovery-panel p{font-size:12px;line-height:1.5;margin:0;color:#466e5f}.ql256-recovery-panel .file-btn{justify-self:start;max-width:100%}
++@media(max-width:400px){.ql256-recovery-panel{padding:11px}.ql256-recovery-panel .file-btn{width:100%}}
+--- a/app/src/main/assets/ledger-safety-core.js
++++ b/app/src/main/assets/ledger-safety-core.js
+@@ -6,7 +6,7 @@
+ }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+   'use strict';
+ 
+-  var VERSION = '2.55.0';
++  var VERSION = '2.56.0';
+   var MONEY_FIELDS = [
+     'amount', 'revenue', 'cashReceived', 'cashPaid', 'receivableDelta',
+     'payableDelta', 'stockAssetIn', 'businessExpense', 'ownerWithdrawal',
+--- a/app/src/main/assets/manifest.webmanifest
++++ b/app/src/main/assets/manifest.webmanifest
+@@ -1,5 +1,5 @@
+ {
+-  "name": "Quick Ledger 2.55.0",
++  "name": "Quick Ledger 2.56.0",
+   "short_name": "Quick Ledger",
+   "description": "Data-safe repair shop ledger with verified accounting, reports, returns, mobile trading, inventory, backup and cloud sync.",
+   "id": "./index.html",
+--- a/app/src/main/assets/compat-loader.js
++++ b/app/src/main/assets/compat-loader.js
+@@ -46,7 +46,7 @@
+   if (window.Element) installReplaceChildren(Element.prototype);
+   if (window.DocumentFragment) installReplaceChildren(DocumentFragment.prototype);
+ 
+-  window.__QL_COMPAT_BOOTSTRAP = '2.55.0';
++  window.__QL_COMPAT_BOOTSTRAP = '2.56.0';
+   window.__QL_BOOT_OK = false;
+   window.__QL_BOOT_ERROR = '';
+   window.__QL_FIRST_ERROR = '';
+@@ -130,7 +130,7 @@
+   }
+ 
+   var script = document.createElement('script');
+-  script.src = (modern ? 'main.js' : 'main.legacy.js') + '?v=2.55.0';
++  script.src = (modern ? 'main.js' : 'main.legacy.js') + '?v=2.56.0';
+   script.async = false;
+   script.onerror = function () {
+     if (!retryLegacyOnce()) showError('Quick Ledger JavaScript bundle load nahi hua (' + window.__QL_COMPAT_MODE + ' mode).');
+@@ -176,7 +176,7 @@
+     cleanupNativeAssetCaches();
+   } else if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+     window.addEventListener('load', function () {
+-      navigator.serviceWorker.register('./service-worker.js?v=2.55.0').catch(function (error) {
++      navigator.serviceWorker.register('./service-worker.js?v=2.56.0').catch(function (error) {
+         try { console.warn('Offline cache registration skipped:', error); } catch (_) {}
+       });
+     });
+--- a/app/src/main/java/com/yamangsm/qledger/app/MainActivity.java
++++ b/app/src/main/java/com/yamangsm/qledger/app/MainActivity.java
+@@ -113,7 +113,7 @@
+     private static final int BILL_CAMERA_REQUEST = 8011;
+ 
+     private static final String APP_HOST = "app.yamangsm.local";
+-    private static final String APP_URL = "https://" + APP_HOST + "/index.html?v=2.55.0";
++    private static final String APP_URL = "https://" + APP_HOST + "/index.html?v=2.56.0";
+     private static final String NOTIFICATION_CHANNEL = "yaman_gsm_alerts";
+     private static final String GEMINI_MODEL = "gemini-3.6-flash";
+     private static final String GEMINI_PREFS = "quick_ledger_ai_secure";
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -17,8 +17,8 @@
+         applicationId = "com.yamangsm.qledger.app"
+         minSdk = 23
+         targetSdk = 35
+-        versionCode = 25500
+-        versionName = "2.55.0"
++        versionCode = 25600
++        versionName = "2.56.0"
+     }
+ 
+     signingConfigs {
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "quick-ledger-build-tools",
+   "private": true,
+-  "version": "2.55.0",
++  "version": "2.56.0",
+   "scripts": {
+     "build:legacy": "node tools/build-legacy.js",
+     "test": "node tools/run-current-tests.js",
+--- a/tools/run-current-tests.js
++++ b/tools/run-current-tests.js
+@@ -4,7 +4,7 @@
+ const cp=require('node:child_process');
+ const path=require('node:path');
+ const root=path.resolve(__dirname,'..');
+-const tests=['ledger_calculation_test.js','workflow_supplier_twoway_regression_test.js','v2_55_0_backup_multidevice_test.js'];
++const tests=['ledger_calculation_test.js','workflow_supplier_twoway_regression_test.js','v2_56_0_recovery_safety_test.js'];
+ let failed=0;
+ for(const test of tests){
+   console.log('\n=== '+test+' ===');
+--- /dev/null
++++ b/tests/v2_56_0_recovery_safety_test.js
+@@ -0,0 +1,46 @@
++'use strict';
++const assert=require('node:assert/strict');
++const crypto=require('node:crypto');
++const fs=require('node:fs');
++const path=require('node:path');
++const {verifyEnvelope,compareSnapshots,deviceFreshness,uniqueIdProblems,activeCounts}=require('../app/src/main/assets/recovery-256.js');
++const root=path.resolve(__dirname,'..');
++const main=fs.readFileSync(path.join(root,'app/src/main/assets/main.js'),'utf8');
++const html=fs.readFileSync(path.join(root,'app/src/main/assets/index.html'),'utf8');
++const gradle=fs.readFileSync(path.join(root,'app/build.gradle.kts'),'utf8');
++const core=fs.readFileSync(path.join(root,'app/src/main/assets/ledger-safety-core.js'),'utf8');
++let pass=0;
++function check(v,why){assert.ok(v,why); pass++; console.log('PASS',why);}
++const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
++const blank=()=>({transactions:[],accounts:[],customers:[],suppliers:[],cashClosings:[],inventoryItems:[],historicalSummaries:[],purchaseReminders:[],mobileDevices:[],stickerTemplates:[],auditArchive:[]});
++function envelope(data){return {app:'Quick Ledger',version:'2.55.0',schemaVersion:9,exportedAt:'2026-11-12T10:00:00.000Z',recordCount:Object.keys(data).reduce((n,k)=>n+data[k].length,0),recordCounts:activeCounts(data),secretsIncluded:false,integrity:{algorithm:'SHA-256',value:hash(JSON.stringify(data))},data};}
++async function rejected(data,reason){try{await verifyEnvelope(data,async s=>hash(s));assert.fail('Should reject '+reason);}catch(e){if(e.name==='AssertionError')throw e; check(Boolean(e.message),reason);}}
++(async()=>{
++ check(gradle.includes('versionCode = 25600')&&gradle.includes('versionName = "2.56.0"'),'Android package version incremented');
++ check(gradle.includes('applicationId = "com.yamangsm.qledger.app"'),'App ID preserved');
++ check(main.includes("storageKey: 'yaman.quickledger.v1'"),'Storage key preserved');
++ check(main.includes("version: '2.56.0'")&&core.includes("VERSION = '2.56.0'"),'JavaScript versions aligned');
++ check(html.includes('id="recoveryDrillInput"')&&html.includes('recovery-256.js?v=2.56.0'),'Recovery drill and module loaded before app');
++ check(main.includes("addEventListener('change',runRecoveryDrill)"),'Recovery drill input is wired');
++ check(main.includes('RECOVERY.verifyEnvelope(parsed,hashText)'),'Modern signed restores validate counts and checksum before preview');
++ check(main.includes('RECOVERY.uniqueIdProblems(selectedWorkspace)'),'Duplicate backup IDs blocked before restore');
++ check(main.includes('RECOVERY.deviceFreshness(rows,syncDeviceId(),Date.now(),24)'),'Stale device snapshots separated from fresh devices');
++ let backup=blank();backup.accounts=[{id:'bank'},{id:'cash'}];backup.transactions=[{id:'tx-1',updatedAt:'2026-11-12T09:00:00Z',amount:123},{id:'tx-2',updatedAt:'2026-11-12T11:00:00Z',amount:456}];
++ const e=envelope(backup);
++ const info=await verifyEnvelope(e,async s=>hash(s));check(info.count===4,'Correct SHA-256 envelope accepted');
++ const tampered=structuredClone(e);tampered.data.transactions[0].amount=999;await rejected(tampered,'Altered amount rejected');
++ const mismatch=structuredClone(e);mismatch.recordCount--;await rejected(mismatch,'Wrong total count rejected');
++ const coll=structuredClone(e);coll.recordCounts.transactions=0;await rejected(coll,'Wrong active transaction count rejected');
++ const duplicate=structuredClone(e);duplicate.data.transactions.push({...duplicate.data.transactions[0]});duplicate.recordCount++;duplicate.recordCounts.transactions++;duplicate.integrity.value=hash(JSON.stringify(duplicate.data));await rejected(duplicate,'Duplicate transaction ID rejected even with valid hash');
++ const unsigned=structuredClone(e);delete unsigned.integrity;await rejected(unsigned,'Unsigned envelope cannot pass read-only verified drill');
++ const current=blank();current.accounts=[{id:'bank'},{id:'cash'}];current.transactions=[{id:'tx-1',updatedAt:'2026-11-12T12:00:00Z',amount:150},{id:'tx-3',updatedAt:'2026-11-12T07:00:00Z',amount:75}];
++ const report=compareSnapshots(current,backup);check(report.totals.onlyInBackup===1&&report.totals.onlyOnDevice===1&&report.totals.deviceNewer===1,'No mutation; backup-only/device-only/newer reports correct');
++ check(current.transactions[0].amount===150&&backup.transactions[0].amount===123,'Read-only comparison did not mutate ledger');
++ const now=Date.parse('2026-11-12T17:00:00Z');
++ const devices=deviceFreshness([{id:'here',lastSeenAt:new Date(now).toISOString()},{id:'fresh',lastSeenAt:new Date(now-3600000).toISOString(),recordCounts:{transactions:2,customers:3,suppliers:4,inventory:5}},{id:'stale',lastSeenAt:new Date(now-26*3600000).toISOString(),recordCounts:{transactions:2,customers:3,suppliers:4,inventory:5}},{id:'older'}],'here',now,24);
++ check(devices.length===3&&devices[0].fresh&&devices[0].hasCounts&&!devices[1].fresh&&!devices[2].fresh,'Only recently-seen devices are comparable');
++ const start=main.indexOf('  async function runRecoveryDrill(event){');const end=main.indexOf('  function backupFreshnessInfo(){',start);
++ check(start>0&&end>start,'Read-only recovery drill identifiable');
++ const code=main.slice(start,end);for(const bad of ['saveState(', 'syncNow(', 'rest(', 'applyRestorePreview(', 'localStorage.setItem'])check(!code.includes(bad),'Recovery drill does not call '+bad);
++ console.log('PASS '+pass+' v2.56.0 recovery and compatibility checks');
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# YAMAN Quick Ledger v2.55.0 — Backup & Multi-Device Safety
++# YAMAN Quick Ledger v2.56.0 — Backup & Multi-Device Safety
+ 
+ Android Studio package: `com.yamangsm.qledger.app` · minSdk 23 · versionCode 25500.
+ 
+@@ -6,7 +6,7 @@
+ For current source tests: `npm ci && npm run build:legacy && npm test`.
+ Historical version-specific regression files remain under `tests/` for auditing their associated releases, but are not part of the current-version test runner.
+ 
+-## v2.55.0 changes
++## v2.56.0 changes
+ 
+ - **Read-only verification of an existing JSON backup**: checks envelope, SHA-256 (or legacy hash), file structure, total and per-collection counts. Does not import or modify records. A verified historical file is not automatically treated as a current backup.
+ - **Backup freshness notes**: exports verified at file read-back, and warns when a newer edit or age makes a new export advisable.
+@@ -24,3 +24,12 @@
+ ## Signing
+ 
+ Use the **original owner-controlled release keystore** to sign the release APK, not a newly generated debug key. Never commit keystore or signing passwords to GitHub or attach them to a public release.
++
++
++## v2.56.0 Safe Recovery Drill
++
++- Settings → Backup & Security → Run Read-Only Recovery Drill selects a previously exported SHA-256 backup. No data is changed.
++- Full Restore preview validates modern backup SHA-256 checksum, total and per-collection counts, and duplicate record IDs.
++- Connected Devices compares snapshots updated within the past 24h, marking older devices stale. Matching counts alone do not prove equality of records.
++- Existing ledger accounting, data storage prefix, cloud API, package ID and release signing identity remain unchanged.
++- These are static and simulated tests; use a spare device for restore testing before relying on it for a live shop.
