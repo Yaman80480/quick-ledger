@@ -1,52 +1,22 @@
-/* YAMAN Quick Ledger v2.61.0 — pure, read-only Khata UI helpers.
- * No save, cloud, storage, ledger mutation or network operations.
- * ES5 syntax for Android 10 / old WebView compatibility.
- */
-(function (root, factory) {
-  var api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  if (root) root.QuickLedgerKhata = api;
-})(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : null, function () {
+(function(root){
   'use strict';
-  var VERSION = '2.61.0';
-  function cents(value) {
-    var n = Number(value);
-    if (!isFinite(n)) return 0;
-    return Math.round(n * 100);
+  // Pure, read-only validation for the compact Khata payment sheet.
+  // Actual transactions MUST go through the existing audited receiveForm/payForm.
+  var VERSION='2.61.0';
+  function roundMoney(x){var v=Number(x);return Number.isFinite(v)?Math.round((v+Number.EPSILON)*100)/100:NaN;}
+  function due(balance){var v=roundMoney(balance);return Number.isFinite(v)&&v>0?v:0;}
+  function validate(kind,balance,amount){
+    if(kind!=='customer'&&kind!=='supplier')return {ok:false,reason:'Unknown khata type'};
+    var current=due(balance),paid=roundMoney(amount);
+    if(!current)return {ok:false,reason:'This khata has no positive due',due:0,after:0};
+    if(!Number.isFinite(paid)||paid<=0)return {ok:false,reason:'Enter an amount greater than zero',due:current,after:current};
+    if(paid>current)return {ok:false,reason:'Payment exceeds current due',due:current,after:current};
+    return {ok:true,due:current,amount:paid,after:roundMoney(current-paid),kind:kind};
   }
-  function primaryAction(type, balance) {
-    var b = cents(balance);
-    if (type === 'customer') {
-      return b > 0 ? { action: 'customer-receive', label: 'Receive' } : { action: 'open-customer', label: 'Ledger' };
-    }
-    if (type === 'supplier') {
-      if (b > 0) return { action: 'supplier-pay', label: 'Pay' };
-      if (b < 0) return { action: 'supplier-receive', label: 'Receive' };
-      return { action: 'open-supplier', label: 'Ledger' };
-    }
-    return { action: '', label: 'Ledger' };
+  function position(kind,balance){
+    var v=roundMoney(balance);v=Number.isFinite(v)?v:0;
+    if(kind==='supplier')return v>0?'Dena hai':v<0?'Supplier se lena hai':'Clear';
+    return v>0?'Customer se lena hai':v<0?'Customer advance':'Clear';
   }
-  function fullAmount(type, balance) {
-    var b = cents(balance);
-    if (type === 'customer-due' || type === 'supplier-due') return Math.max(0, b) / 100;
-    if (type === 'supplier-credit') return Math.max(0, -b) / 100;
-    return 0;
-  }
-  function searchableRow(row) {
-    if (!row) return '';
-    return [row.title, row.subtitle, row.detail, row.customerDetail, row.date,
-      row.amount === undefined ? '' : String(row.amount),
-      row.balanceAfter === undefined ? '' : String(row.balanceAfter)]
-      .filter(Boolean).join(' ').toLowerCase();
-  }
-  function filterRows(rows, query) {
-    var list = Array.isArray(rows) ? rows : [];
-    var terms = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.length) return list.slice();
-    return list.filter(function (row) {
-      var haystack = searchableRow(row);
-      return terms.every(function (term) { return haystack.indexOf(term) !== -1; });
-    });
-  }
-  return Object.freeze({ VERSION: VERSION, primaryAction: primaryAction, fullAmount: fullAmount, filterRows: filterRows });
-});
+  root.QuickLedgerKhata=Object.freeze({VERSION:VERSION,due:due,validate:validate,position:position});
+})(typeof globalThis!=='undefined'?globalThis:this);
