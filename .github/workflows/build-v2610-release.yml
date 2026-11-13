@@ -251,6 +251,7 @@ jobs:
           cp .github/studio261/v2_61_0_quick_khata_test.js project/tests/v2_61_0_quick_khata_test.js
           cp .github/studio261/v2_61_0_accounting_regression_test.js project/tests/v2_61_0_accounting_regression_test.js
           cp .github/studio261/run-current-tests.js project/tools/run-current-tests.js
+          sed -i -e 's/v2_61_0_accounting_audit_regression.js/v2_61_0_accounting_regression_test.js/g' -e 's/v2_61_0_one_tap_khata_test.js/v2_61_0_quick_khata_test.js/g' project/tools/run-current-tests.js
           cp .github/studio261/CHANGELOG-v2610.md project/CHANGELOG-v2610.md
           cp .github/scripts/patch-v2610.py project/patch-v2610.py
           python3 project/patch-v2610.py project
