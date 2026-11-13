@@ -246,7 +246,7 @@ jobs:
       - name: Apply v2.61.0 One-Tap Customer and Supplier Khata
         shell: bash
         run: |
-          cp .github/studio261/khata-261.js project/app/src/main/assets/khata-261.js
+          cp .github/studio261/khata-261-quick-verified.js project/app/src/main/assets/khata-261.js
           cp .github/studio261/studio-261.css project/app/src/main/assets/studio-261.css
           cp .github/studio261/v2_61_0_quick_khata_test.js project/tests/v2_61_0_quick_khata_test.js
           cp .github/studio261/v2_61_0_accounting_regression_test.js project/tests/v2_61_0_accounting_regression_test.js
