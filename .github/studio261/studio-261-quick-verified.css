@@ -1,0 +1,9 @@
+/* v2.61.0 — mobile-first, touch-safe Khata controls; UI only. */
+.ql261-match-note{font-size:.75rem;color:var(--muted,#64748b);padding:5px 4px 8px;line-height:1.3}
+.ql261-ledger-search{display:flex;align-items:center;gap:9px;margin:10px 0 0}
+.ql261-ledger-search input{min-width:0;width:100%;border:1px solid var(--line,#dce6e8);border-radius:11px;padding:11px 12px;font-size:16px;background:var(--card,#fff);color:var(--text,#1e293b)}
+.ql261-ledger-search input:focus{outline:2px solid #18a77d;outline-offset:1px}
+.ql261-full-due{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:8px 0 10px}
+.ql261-full-due button{min-height:38px;border:1px solid #90ceb8;background:rgba(16,185,129,.09);border-radius:10px;color:#0b7958;font-weight:700;font-size:.83rem;padding:8px 13px}
+.ql261-full-due small{font-size:.72rem;color:var(--muted,#64748b)}
+@media(max-width:420px){.ql261-full-due{align-items:stretch}.ql261-full-due button{flex-shrink:0}.ql261-ledger-search{margin-top:8px}}
