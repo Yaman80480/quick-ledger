@@ -85,9 +85,7 @@ ui='''  // v2.60.0: read-only per-period accounting check; never modifies user s
 
 '''
 s=once(s,'  function dataHealthReplay(mode = \'full\') {',ui+'  function dataHealthReplay(mode = \'full\') {','audit functions')
-s=once(s, "    $('#healthFullCheckBtn')?.addEventListener('click',()=>runDataHealthCheck('full'));", "    $('#healthFullCheckBtn')?.addEventListener('click',()=>runDataHealthCheck('full'));\n    const invalidateAccountingAudit=()=>{lastAccountingAudit=null;lastAccountingAuditRevision=-1;if($('#accountAuditCsvBtn'))$('#accountAuditCsvBtn').disabled=true;renderAccountingAudit();};
-    $('#accountAuditPeriod')?.addEventListener('change',invalidateAccountingAudit);
-    $('#accountAuditMonth')?.addEventListener('change',invalidateAccountingAudit);\n    $('#accountAuditRunBtn')?.addEventListener('click',runAccountingAudit);\n    $('#accountAuditCsvBtn')?.addEventListener('click',exportAccountingAuditCsv);", 'audit event hooks')
+s=once(s, "    $('#healthFullCheckBtn')?.addEventListener('click',()=>runDataHealthCheck('full'));", "    $('#healthFullCheckBtn')?.addEventListener('click',()=>runDataHealthCheck('full'));\n    const invalidateAccountingAudit=()=>{lastAccountingAudit=null;lastAccountingAuditRevision=-1;if($('#accountAuditCsvBtn'))$('#accountAuditCsvBtn').disabled=true;renderAccountingAudit();};\n    $('#accountAuditPeriod')?.addEventListener('change',invalidateAccountingAudit);\n    $('#accountAuditMonth')?.addEventListener('change',invalidateAccountingAudit);\n    $('#accountAuditRunBtn')?.addEventListener('click',runAccountingAudit);\n    $('#accountAuditCsvBtn')?.addEventListener('click',exportAccountingAuditCsv);", 'audit event hooks')
 # Existing app label/version alignment. Main script is used for Android 10 transpilation.
 s=s.replace("version: '2.59.0'","version: '2.60.0'").replace("RECOVERY.VERSION !== '2.59.0'","RECOVERY.VERSION !== '2.60.0'")
 main.write_text(s)
