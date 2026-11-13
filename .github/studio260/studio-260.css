@@ -1,0 +1,20 @@
+/* v2.60.0 — compact, read-only Accounting Audit */
+.ql260-audit{margin-top:14px;padding:14px;border:1px solid var(--line,#dce6e8);border-radius:16px;background:var(--card,#fff)}
+.ql260-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.ql260-head h3{margin:0 0 5px;font-size:1.03rem}
+.ql260-head p{margin:0;font-size:.77rem;opacity:.75}
+.ql260-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.ql260-controls select,.ql260-controls input{min-height:38px;max-width:160px;flex:1 1 120px}
+.ql260-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.ql260-metric{padding:10px;border:1px solid var(--line,#dce6e8);border-radius:12px;min-width:0}
+.ql260-metric small{display:block;font-size:.71rem;opacity:.72;margin-bottom:5px}
+.ql260-metric strong{font-size:1.03rem;word-break:break-word}
+.ql260-note{font-size:.78rem;line-height:1.55;opacity:.8;margin:8px 0}
+.ql260-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line,#dce6e8)}
+.ql260-row strong{font-size:.84rem}.ql260-row small{display:block;opacity:.7;font-size:.74rem}
+.ql260-issue{padding:9px 10px;border-left:3px solid #e8a22c;margin:7px 0;border-radius:6px;background:rgba(218,145,18,.07)}
+.ql260-issue.error{border-color:#d94e55}
+.ql260-issue strong{font-size:.82rem}.ql260-issue small{display:block;font-size:.74rem;overflow-wrap:anywhere}
+.ql260-pass{color:#127e5b;font-weight:700}
+.ql260-audit details{margin-top:10px}.ql260-audit summary{cursor:pointer;font-weight:600;font-size:.86rem}
+@media(min-width:700px){.ql260-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
