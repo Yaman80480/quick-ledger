@@ -1,115 +1,165 @@
 #!/usr/bin/env python3
-"""Patch already assembled v2.60.0 Quick Ledger source to safe 2.61.0 Khata UX.
-Existing transaction persistence and cloud sync are intentionally untouched.
-Run over v2.60.0 source, or in GitHub immediately after v2.60 patch.
+"""Incremental v2.61.0 patch on v2.60.0 generated Android Studio project.
+Reuses receiveForm/payForm transaction handlers; never changes balance algorithms/storage schema.
 """
 from pathlib import Path
 import sys
-root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
-assets = root/'app/src/main/assets'
-main = assets/'main.js'
-html = assets/'index.html'
-
-def once(s, needle, repl, label):
+r=Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[1]
+a=r/'app/src/main/assets';main=a/'main.js';html=a/'index.html'
+def once(s,needle,replacement,label):
     count=s.count(needle)
-    if count!=1: raise RuntimeError(f'{label} expected exactly once, found {count}')
-    return s.replace(needle,repl,1)
-
+    if count!=1:raise RuntimeError(f'{label}: expected one anchor got {count}')
+    return s.replace(needle,replacement,1)
 s=main.read_text()
-s=once(s, "  const ACCOUNT_AUDIT = globalThis.QuickLedgerAccountingAudit;", "  const ACCOUNT_AUDIT = globalThis.QuickLedgerAccountingAudit;\n  const KHATA = globalThis.QuickLedgerKhata;\n  if (!KHATA || KHATA.VERSION !== CFG.version) throw new Error('Khata UI module missing or version mismatch');", 'module bootstrap')
-# The primary Khata action always points to an existing validated workflow.
-s=once(s, '''      const balance = supplierBalance(s.id), pos=supplierPosition(balance);''', '''      const balance = supplierBalance(s.id), pos=supplierPosition(balance), primary=KHATA.primaryAction('supplier',balance);''', 'supplier primary')
-s=once(s, '''        <div class="ql-party-quick"><button type="button" data-supplier-pay="${esc(s.id)}">Pay</button><button type="button" data-party-actions="supplier" aria-label="More actions for ${esc(s.name)}">⋯</button></div>''', '''        <div class="ql-party-quick"><button type="button" data-${primary.action}="${esc(s.id)}">${primary.label}</button><button type="button" data-party-actions="supplier" aria-label="More actions for ${esc(s.name)}">⋯</button></div>''', 'supplier quick action')
-s=once(s, '''    $('#suppliersList').innerHTML = suppliers.length ? suppliers.map(s => {''', '''    if ($('#supplierMatchCount')) $('#supplierMatchCount').textContent = `Showing ${suppliers.length} / ${activeSuppliers().length} suppliers`;
-    $('#suppliersList').innerHTML = suppliers.length ? suppliers.map(s => {''', 'supplier list count')
-s=once(s, '''      const balance = customerBalance(c.id);
-      const last = customerTransactions(c.id).sort(sortNewest)[0];''', '''      const balance = customerBalance(c.id), primary=KHATA.primaryAction('customer',balance);
-      const last = customerTransactions(c.id).sort(sortNewest)[0];''', 'customer primary')
-s=once(s, '''        <div class="ql-party-quick"><button type="button" data-customer-receive="${esc(c.id)}">Receive</button><button type="button" data-party-actions="customer" aria-label="More actions for ${esc(c.name)}">⋯</button></div>''', '''        <div class="ql-party-quick"><button type="button" data-${primary.action}="${esc(c.id)}">${primary.label}</button><button type="button" data-party-actions="customer" aria-label="More actions for ${esc(c.name)}">⋯</button></div>''', 'customer quick action')
-s=once(s, '''    $('#customersList').innerHTML = customers.length ? customers.map(c => {''', '''    if ($('#customerMatchCount')) $('#customerMatchCount').textContent = `Showing ${customers.length} / ${activeCustomers().length} customers`;
-    $('#customersList').innerHTML = customers.length ? customers.map(c => {''', 'customer list count')
-# Search runs against existing calculated ledger rows only, never persisted.
-s=once(s, '''    const rows = customerLedgerRows(customer);
-    $('#customerLedgerList').innerHTML = rows.length ? rows.map(row =>''', '''    const search=$('#customerLedgerSearch');
-    if (!dialog.open && search) search.value='';
-    const fullRows=customerLedgerRows(customer);
-    const rows=KHATA.filterRows(fullRows,search?.value||'');
-    if ($('#customerLedgerMatchCount')) $('#customerLedgerMatchCount').textContent=`Showing ${rows.length} / ${fullRows.length} entries`;
-    $('#customerLedgerList').innerHTML = rows.length ? rows.map(row =>''', 'customer ledger search')
-s=once(s, ''' : emptyHtml('Abhi koi repair ya payment history nahi.');
-    dialog.showModal();
-  }''', ''' : emptyHtml(fullRows.length ? 'Is search se koi ledger entry match nahi hui.' : 'Abhi koi repair ya payment history nahi.');
-    if (!dialog.open) dialog.showModal();
-  }''', 'customer ledger render and open')
-s=once(s, '''    const rows = supplierLedgerRows(s);
-    $('#supplierLedgerList').innerHTML = rows.length ? rows.map(row =>''', '''    const dialog=$('#supplierLedgerDialog'),search=$('#supplierLedgerSearch');
-    if (!dialog.open && search) search.value='';
-    const fullRows=supplierLedgerRows(s);
-    const rows=KHATA.filterRows(fullRows,search?.value||'');
-    if ($('#supplierLedgerMatchCount')) $('#supplierLedgerMatchCount').textContent=`Showing ${rows.length} / ${fullRows.length} entries`;
-    const action=KHATA.primaryAction('supplier',ledgerBalance), payButton=$('#ledgerPayBtn');
-    if (payButton){ payButton.textContent=action.action==='supplier-receive'?'Receive Credit':action.action==='supplier-pay'?'Pay Supplier':'Account Clear';payButton.disabled=action.action==='open-supplier'; }
-    $('#supplierLedgerList').innerHTML = rows.length ? rows.map(row =>''', 'supplier ledger search')
-s=once(s, ''' : emptyHtml('Abhi koi purchase ya payment nahi.');
-    $('#supplierLedgerDialog').showModal();
-  }''', ''' : emptyHtml(fullRows.length ? 'Is search se koi ledger entry match nahi hui.' : 'Abhi koi purchase ya payment nahi.');
-    if (!dialog.open) dialog.showModal();
-  }''', 'supplier ledger render and open')
-# Existing forms handle all validations, impacts and atomic transaction persistence.
-s=once(s, "    $('#supplierBalanceFilter').addEventListener('change', renderSuppliers);", "    $('#supplierBalanceFilter').addEventListener('change', renderSuppliers);\n    $('#supplierLedgerSearch')?.addEventListener('input',debounce(()=>{const d=$('#supplierLedgerDialog');if(d?.open&&d.dataset.supplierId)openSupplierLedger(d.dataset.supplierId);},100));", 'supplier search event')
-s=once(s, "    $('#customerBalanceFilter').addEventListener('change', renderCustomers);", "    $('#customerBalanceFilter').addEventListener('change', renderCustomers);\n    $('#customerLedgerSearch')?.addEventListener('input',debounce(()=>{const d=$('#customerLedgerDialog');if(d?.open&&d.dataset.customerId)openCustomerLedger(d.dataset.customerId);},100));", 'customer search event')
-s=once(s, "    $('#ledgerPayBtn').addEventListener('click', () => prepareSupplierQuick('pay', $('#supplierLedgerDialog').dataset.supplierId));", "    $('#ledgerPayBtn').addEventListener('click', () => {const id=$('#supplierLedgerDialog').dataset.supplierId;const action=KHATA.primaryAction('supplier',supplierBalance(id));if(action.action==='supplier-receive'){ $('#supplierLedgerDialog').close();openSupplierReceive(id); }else if(action.action==='supplier-pay')prepareSupplierQuick('pay',id);});", 'supplier ledger contextual primary')
-s=once(s, "    $('#ledgerReceiveBtn')?.addEventListener('click', () => openSupplierReceive($('#supplierLedgerDialog').dataset.supplierId));", "    $('#ledgerReceiveBtn')?.addEventListener('click', () => {const id=$('#supplierLedgerDialog').dataset.supplierId;$('#supplierLedgerDialog').close();openSupplierReceive(id);});", 'supplier ledger no modal stacking')
-# Full-balance shortcuts only change input UI; never submit or sync.
-anchor="    $('#payForm').addEventListener('input', updatePayPreview); $('#payForm').addEventListener('change', updatePayPreview);"
-addition='''    function ql261FillFullBalance(type,formId,partyField) {
-      const form=$('#'+formId);if(!form)return;
-      const id=valueOf(form,partyField);
-      const balance=type==='customer-due'?customerBalanceBeforeEditing(id):type==='supplier-due'?supplierBalanceBeforeEditing(id):supplierBalance(id);
-      const amount=KHATA.fullAmount(type,balance);
-      if(amount<=0)return toast('Is account ka relevant due / credit zero hai','bad');
-      form.elements.amount.value=String(amount);
-      form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));
-      form.elements.amount.focus();
-      toast('Full balance amount filled — review and press Save','good');
-    }
-    $('#ql261CustomerFullDue')?.addEventListener('click',()=>ql261FillFullBalance('customer-due','receiveForm','customerId'));
-    $('#ql261SupplierFullDue')?.addEventListener('click',()=>ql261FillFullBalance('supplier-due','payForm','supplierId'));
-    $('#ql261SupplierFullCredit')?.addEventListener('click',()=>ql261FillFullBalance('supplier-credit','supplierReceiveForm','supplierId'));
+s=once(s,"    version: '2.60.0'","    version: '2.61.0'",'CFG version')
+s=once(s,"  const ACCOUNT_AUDIT = globalThis.QuickLedgerAccountingAudit;",
+"  const ACCOUNT_AUDIT = globalThis.QuickLedgerAccountingAudit;\n  const KHATA = globalThis.QuickLedgerKhata;\n  if(!KHATA || KHATA.VERSION!==CFG.version)throw new Error('Quick Khata module missing');",'khata module')
+s=once(s,"    $('#supplierTotalDue').textContent = money(totalDue);", "    $('#supplierTotalDue').textContent = money(totalDue);",'supplier balance marker')
+s=once(s,'<div class="ql-party-quick"><button type="button" data-supplier-pay="${esc(s.id)}">Pay</button><button type="button" data-party-actions="supplier" aria-label="More actions for ${esc(s.name)}">⋯</button></div>',
+'''<div class="ql261-quick-row"><button type="button" class="ql261-primary" data-ql261-pay="supplier:${esc(s.id)}" ${balance<=0?'disabled':''}>Pay Due</button>${balance<0?`<button type="button" data-supplier-receive="${esc(s.id)}">Receive Credit</button>`:''}<button type="button" data-open-supplier="${esc(s.id)}">Ledger</button><button type="button" class="ql261-more" data-party-actions="supplier" aria-label="More actions for ${esc(s.name)}">⋯</button></div>''','supplier quick')
+s=once(s,'<div class="ql-party-quick"><button type="button" data-customer-receive="${esc(c.id)}">Receive</button><button type="button" data-party-actions="customer" aria-label="More actions for ${esc(c.name)}">⋯</button></div>',
+'''<div class="ql261-quick-row"><button type="button" class="ql261-primary" data-ql261-pay="customer:${esc(c.id)}" ${balance<=0?'disabled':''}>Receive Due</button><button type="button" data-open-customer="${esc(c.id)}">Ledger</button><button type="button" class="ql261-more" data-party-actions="customer" aria-label="More actions for ${esc(c.name)}">⋯</button></div>''','customer quick')
+s=once(s,"    $('#customerCountLabel').textContent = `${activeCustomers().length} customer account(s) • repair + payment history`;",
+"    $('#customerCountLabel').textContent = `${activeCustomers().length} customer account(s) • quick due / receive history`;",'label')
+anchor='  function openCustomerLedger(id) {'
+func='''  // v2.61.0 Quick Khata: presentation + safe hand-off to existing audited receive/pay form.
+  function openKhataQuickPayment(kind,id) {
+    const party=kind==='customer'?customerById(id):kind==='supplier'?supplierById(id):null;
+    if(!party)return toast('Khata not found','bad');
+    const txKind=kind==='customer'?'RECEIVABLE_COLLECTION':'PAYABLE_PAYMENT';
+    if(!roleCanWriteTransaction(txKind))return toast('Is role ko is payment ki permission nahi','bad');
+    const balance=kind==='customer'?customerBalance(id):supplierBalance(id);
+    if(KHATA.due(balance)<=0)return toast('Positive due nahi hai; ledger check karein','good');
+    const accounts=activeAccounts();
+    if(!accounts.length)return toast('Pehle payment account add karein','bad');
+    const oldLedger=$('#customerLedgerDialog'),oldSupplier=$('#supplierLedgerDialog');
+    if(oldLedger?.open)oldLedger.close();if(oldSupplier?.open)oldSupplier.close();
+    const dlg=$('#ql261PaymentDialog'),f=$('#ql261PaymentForm');
+    f.reset();dlg.dataset.kind=kind;dlg.dataset.partyId=id;
+    $('#ql261PartyName').textContent=party.name||'Account';
+    $('#ql261ActionTitle').textContent=kind==='customer'?'Receive Customer Due':'Pay Supplier Due';
+    $('#ql261Hint').textContent=kind==='customer'?'Old customer due receive — no new sale/income':'Old supplier due payment — not a business expense';
+    $('#ql261CurrentDue').textContent=money(KHATA.due(balance));
+    const select=f.elements.accountId;
+    select.innerHTML=accounts.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+    const preferred=defaultPaymentAccountId();
+    if(preferred&&accounts.some(a=>String(a.id)===String(preferred)))select.value=preferred;
+    f.elements.amount.value=String(KHATA.due(balance));
+    f.elements.date.value=localDate();
+    updateKhataQuickPreview();
+    dlg.showModal();
+    setTimeout(()=>f.elements.amount?.focus(),30);
+  }
+
+  function updateKhataQuickPreview(){
+    const dlg=$('#ql261PaymentDialog'),f=$('#ql261PaymentForm'),el=$('#ql261After');
+    if(!dlg||!f||!el)return;
+    const id=dlg.dataset.partyId,kind=dlg.dataset.kind;
+    const balance=kind==='customer'?customerBalance(id):supplierBalance(id);
+    const valid=KHATA.validate(kind,balance,f.elements.amount.value);
+    el.classList.toggle('invalid',!valid.ok);
+    el.textContent=valid.ok?`After payment: ${money(valid.after)} remaining • ${kind==='customer'?'Not a new sale':'Not an expense'}`:valid.reason;
+    const save=$('#ql261Save');if(save)save.disabled=!valid.ok||!f.elements.accountId.value;
+  }
+
+  function finishKhataQuickPayment(event){
+    event.preventDefault();
+    const dlg=$('#ql261PaymentDialog'),quick=$('#ql261PaymentForm'),kind=dlg.dataset.kind,id=dlg.dataset.partyId;
+    const party=kind==='customer'?customerById(id):supplierById(id);
+    if(!party)return toast('Khata missing; refresh screen','bad');
+    if(!roleCanWriteTransaction(kind==='customer'?'RECEIVABLE_COLLECTION':'PAYABLE_PAYMENT'))return toast('Payment permission missing','bad');
+    const balance=kind==='customer'?customerBalance(id):supplierBalance(id),check=KHATA.validate(kind,balance,quick.elements.amount.value);
+    if(!check.ok){updateKhataQuickPreview();return toast(check.reason,'bad');}
+    const accountId=quick.elements.accountId.value;
+    if(!activeAccounts().some(a=>String(a.id)===String(accountId)))return toast('Payment account invalid','bad');
+    const date=quick.elements.date.value||localDate(),note=quick.elements.note.value.trim();
+    const panel=kind==='customer'?'receive':'pay',view=kind==='customer'?'credit':'suppliers';
+    dlg.close();
+    showView('quick');showQuickPanel(panel);
+    const f=kind==='customer'?$('#receiveForm'):$('#payForm');
+    f.reset();setDefaultDates(false);setSelectDefault(f);
+    if(kind==='customer'){f.elements.customerId.value=id;f.elements.originalTransactionId.value='';f.elements.saveExcessAsAdvance.checked=false;}
+    else{f.elements.supplierId.value=id;f.elements.party.value='';}
+    f.elements.amount.value=String(check.amount);
+    if(f.elements.amount2)f.elements.amount2.value='';
+    f.elements.accountId.value=accountId;
+    f.elements.date.value=date;
+    f.elements.note.value=note;
+    setQuickReturnContext(view,'','',panel);
+    if(panel==='receive')updateReceivePreview();else updatePayPreview();
+    if(typeof f.requestSubmit==='function')f.requestSubmit();else f.querySelector('button[type="submit"]').click();
+    // The original atomicForm handler performs validation, commit, undo and cloud sync.
+    // On error, the prefilled full form stays visible for review; we do not claim saved.
+  }
+
 '''
-s=once(s,anchor,anchor+'\n'+addition,'full balance UI controls')
-# Version migration is label and bundled assets only, not a data migration.
-s=s.replace("version: '2.60.0'","version: '2.61.0'").replace("RECOVERY.VERSION !== '2.60.0'","RECOVERY.VERSION !== '2.61.0'")
+s=once(s,anchor,func+anchor,'khata quick functions')
+s=once(s,"    $('#ledgerPayBtn').addEventListener('click', () => prepareSupplierQuick('pay', $('#supplierLedgerDialog').dataset.supplierId));",
+"    $('#ledgerPayBtn').addEventListener('click', () => openKhataQuickPayment('supplier', $('#supplierLedgerDialog').dataset.supplierId));",'ledger supplier button')
+s=once(s,"    $('#customerReceiveBtn').addEventListener('click', () => prepareCustomerQuick('receive', $('#customerLedgerDialog').dataset.customerId));",
+"    $('#customerReceiveBtn').addEventListener('click', () => openKhataQuickPayment('customer', $('#customerLedgerDialog').dataset.customerId));",'ledger customer button')
+s=once(s,"      if (supplierPay) prepareSupplierQuick('pay', supplierPay.dataset.supplierPay);",
+"      if (supplierPay) openKhataQuickPayment('supplier', supplierPay.dataset.supplierPay);",'supplier more pay')
+s=once(s,"      if (customerReceive) prepareCustomerQuick('receive', customerReceive.dataset.customerReceive);",
+"      if (customerReceive) openKhataQuickPayment('customer', customerReceive.dataset.customerReceive);",'customer more receive')
+s=once(s,"      const supplierPurchase = e.target.closest('[data-supplier-purchase]');",
+"      const qkhata = e.target.closest('[data-ql261-pay]');\n      if(qkhata){const raw=qkhata.dataset.ql261Pay||'',split=raw.indexOf(':');if(split>0)openKhataQuickPayment(raw.slice(0,split),raw.slice(split+1));return;}\n      const supplierPurchase = e.target.closest('[data-supplier-purchase]');",'delegate quick buttons')
+# Register safe modal event handlers near existing customer/supplier event setup.
+anchor="    $('#supplierSearch').addEventListener('input', debounce(renderSuppliers, 160));"
+events='''    $('#ql261PaymentForm')?.addEventListener('submit',finishKhataQuickPayment);
+    $('#ql261PaymentForm')?.addEventListener('input',updateKhataQuickPreview);
+    $('#ql261PaymentForm')?.addEventListener('change',updateKhataQuickPreview);
+    $('#ql261Full')?.addEventListener('click',()=>{
+      const dlg=$('#ql261PaymentDialog'),kind=dlg.dataset.kind,id=dlg.dataset.partyId;
+      $('#ql261PaymentForm').elements.amount.value=String(KHATA.due(kind==='customer'?customerBalance(id):supplierBalance(id)));
+      updateKhataQuickPreview();
+    });
+    $('#ql261Advanced')?.addEventListener('click',()=>{
+      const dlg=$('#ql261PaymentDialog'),kind=dlg.dataset.kind,id=dlg.dataset.partyId;
+      const f=$('#ql261PaymentForm'),amount=f.elements.amount.value,accountId=f.elements.accountId.value;
+      dlg.close();
+      if(kind==='customer')prepareCustomerQuick('receive',id);else prepareSupplierQuick('pay',id);
+      const main=kind==='customer'?$('#receiveForm'):$('#payForm');
+      main.elements.amount.value=amount;
+      if(accountId)main.elements.accountId.value=accountId;
+      main.elements.note.value=f.elements.note.value;
+      main.elements.date.value=f.elements.date.value;
+      if(kind==='customer')updateReceivePreview();else updatePayPreview();
+    });
+'''
+s=once(s,anchor,events+anchor,'quick event hooks')
 main.write_text(s)
 
 h=html.read_text()
-h=once(h,'  <link rel="stylesheet" href="studio-260.css?v=2.60.0" />','  <link rel="stylesheet" href="studio-260.css?v=2.60.0" />\n  <link rel="stylesheet" href="studio-261.css?v=2.61.0" />','CSS')
-h=once(h,'  <script src="accounting-audit-260.js?v=2.60.0"></script>','  <script src="accounting-audit-260.js?v=2.60.0"></script>\n  <script src="khata-261.js?v=2.61.0"></script>','module load order')
-h=once(h,'        <div id="customersList" class="supplier-list"></div>','        <div id="customerMatchCount" class="ql261-match-note" aria-live="polite"></div>\n        <div id="customersList" class="supplier-list"></div>','customer match status')
-h=once(h,'        <div id="suppliersList" class="supplier-list"></div>','        <div id="supplierMatchCount" class="ql261-match-note" aria-live="polite"></div>\n        <div id="suppliersList" class="supplier-list"></div>','supplier match status')
-h=once(h,'      <div class="section-head"><h2>Complete Ledger History</h2></div>\n      <div id="customerLedgerList"','      <div class="section-head"><h2>Complete Ledger History</h2></div>\n      <div class="ql261-ledger-search"><input id="customerLedgerSearch" type="search" placeholder="Search work, payment, amount..." aria-label="Search customer ledger" /></div>\n      <div id="customerLedgerMatchCount" class="ql261-match-note" aria-live="polite"></div>\n      <div id="customerLedgerList"','customer ledger search UI')
-h=once(h,'      <div class="section-head"><h2>Khata History</h2></div>\n      <div id="supplierLedgerList"','      <div class="section-head"><h2>Khata History</h2></div>\n      <div class="ql261-ledger-search"><input id="supplierLedgerSearch" type="search" placeholder="Search purchase, payment, amount..." aria-label="Search supplier ledger" /></div>\n      <div id="supplierLedgerMatchCount" class="ql261-match-note" aria-live="polite"></div>\n      <div id="supplierLedgerList"','supplier ledger search UI')
-# Place full due buttons immediately below the related amount+account row, no new form.
-h=once(h,'''          <div class="form-grid two"><label>Amount<input name="amount" type="number" inputmode="decimal" min="0" required /></label><label>Received In<select name="accountId" data-account-select required></select></label></div>
-          <details class="split-details">''','''          <div class="form-grid two"><label>Amount<input name="amount" type="number" inputmode="decimal" min="0" required /></label><label>Received In<select name="accountId" data-account-select required></select></label></div>
-          <div class="ql261-full-due"><button id="ql261CustomerFullDue" type="button">Fill Full Due</button><small>Amount only · Save manually</small></div>
-          <details class="split-details">''','receive prefill')
-pre,pay_suffix=h.split('        <form id="payForm"',1)
-pay_suffix=once(pay_suffix,'''          <div class="form-grid two"><label>Amount<input name="amount" type="number" inputmode="decimal" min="0" required /></label><label>Paid From<select name="accountId" data-account-select required></select></label></div>
-          <details class="split-details">''','''          <div class="form-grid two"><label>Amount<input name="amount" type="number" inputmode="decimal" min="0" required /></label><label>Paid From<select name="accountId" data-account-select required></select></label></div>
-          <div class="ql261-full-due"><button id="ql261SupplierFullDue" type="button">Fill Full Due</button><small>Amount only · Save manually</small></div>
-          <details class="split-details">''','supplier prefill')
-h=pre+'        <form id="payForm"'+pay_suffix
-h=once(h,'''      <div class="form-grid two"><label>Amount Received<input name="amount" type="number" min="1" inputmode="decimal" required /></label><label>Received In<select name="accountId" data-account-select required></select></label></div>
-      <label>Date<input name="date"''','''      <div class="form-grid two"><label>Amount Received<input name="amount" type="number" min="1" inputmode="decimal" required /></label><label>Received In<select name="accountId" data-account-select required></select></label></div>
-      <div class="ql261-full-due"><button id="ql261SupplierFullCredit" type="button">Fill Full Credit</button><small>Amount only · Save manually</small></div>
-      <label>Date<input name="date"''','supplier credit prefill')
+anchor='  <dialog id="txActionSheet"'
+modal='''  <dialog id="ql261PaymentDialog" class="ql261-sheet" aria-labelledby="ql261ActionTitle">
+    <form id="ql261PaymentForm" class="dialog-card">
+      <div class="dialog-head"><div><div class="card-kicker">QUICK KHATA · v2.61</div><h2 id="ql261ActionTitle">Quick Payment</h2><p class="ql261-subtitle" id="ql261PartyName"></p></div><button type="button" class="icon-btn" data-close-dialog="ql261PaymentDialog" aria-label="Close">×</button></div>
+      <div class="ql261-dues"><span>Current due</span><strong id="ql261CurrentDue">Rs 0</strong></div>
+      <div class="ql261-amount"><label>Amount (Rs)<input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" autocomplete="off" required /></label><button id="ql261Full" type="button" class="ql261-full">Full Due</button></div>
+      <label>Payment Account<select name="accountId" required></select></label>
+      <details><summary>Optional note / date</summary><label>Note<textarea name="note" rows="2" placeholder="Payment detail (optional)"></textarea></label><label>Date<input name="date" type="date" required /></label></details>
+      <p id="ql261After" class="ql261-after" role="status" aria-live="polite"></p><p id="ql261Hint" class="ql261-note"></p>
+      <div class="ql261-actions"><button type="button" class="secondary-btn" id="ql261Advanced">Split / Advanced</button><button type="submit" id="ql261Save">Save Payment</button></div>
+      <p class="ql261-note">Save uses original audited ledger handler. Customer due collection is not new sale. Supplier payment is not a business expense.</p>
+    </form>
+  </dialog>
+'''
+h=once(h,anchor,modal+anchor,'quick modal')
+h=once(h,'  <script src="accounting-audit-260.js?v=2.60.0"></script>',
+'  <script src="accounting-audit-260.js?v=2.60.0"></script>\n  <script src="khata-261.js?v=2.61.0"></script>','khata script')
+# insert CSS link after studio-260.css
+css='  <link rel="stylesheet" href="studio-260.css?v=2.60.0" />'
+if css not in h:
+    print('CSS references sample:',[x.strip() for x in h.splitlines() if 'studio-260.css' in x]);raise RuntimeError('missing CSS link')
+h=once(h,css,css+'\n  <link rel="stylesheet" href="studio-261.css?v=2.61.0" />','style')
 h=h.replace('2.60.0','2.61.0')
 html.write_text(h)
-# Critical version consistency for modules that assert identical CFG.version.
-for fn in ('ledger-safety-core.js','recovery-256.js','recovery-257.js','daily-register-259.js','ultra-quick-258.js','accounting-audit-260.js','compat-loader.js','manifest.webmanifest','service-worker.js'):
-    p=assets/fn
+# Keep legacy source module versions tied to same CFG, leave storage keys unchanged.
+for fn in ('ledger-safety-core.js','recovery-256.js','recovery-257.js','ultra-quick-258.js','daily-register-259.js','accounting-audit-260.js','compat-loader.js','manifest.webmanifest','service-worker.js'):
+    p=a/fn
     if p.exists():p.write_text(p.read_text().replace('2.60.0','2.61.0'))
-for p in (root/'app/src/main/java/com/yamangsm/qledger/app/MainActivity.java', root/'app/build.gradle.kts',root/'package.json',root/'package-lock.json',root/'README.md'):
+for fn in ('app/src/main/java/com/yamangsm/qledger/app/MainActivity.java','app/build.gradle.kts','package.json','package-lock.json','README.md'):
+    p=r/fn
     if p.exists():p.write_text(p.read_text().replace('2.60.0','2.61.0').replace('versionCode = 26000','versionCode = 26100'))
-print('v2.61.0 Quick Khata UX patch applied — read-only classification, search, manual amount shortcuts; no ledger migrations')
+print('v2.61.0 Quick Khata patch applied: existing audited payment handler preserved')
